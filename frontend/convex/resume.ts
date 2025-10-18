@@ -1,0 +1,149 @@
+import { v } from 'convex/values';
+import { mutation, query } from './_generated/server';
+
+export const getJobs = query({
+  handler: async (ctx) => {
+    return await ctx.db.query('jobs').collect();
+  },
+});
+
+export const generateUploadUrl = mutation({
+  handler: async (ctx) => {
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+export const get = query({
+  args: { id: v.id('candidates') },
+  handler: async (ctx, { id }) => {
+    const candidate = await ctx.db.get(id);
+    return candidate; // Returns a single object or null
+  },
+});
+
+export const getCandidates = query({
+  handler: async (ctx) => {
+    return await ctx.db.query('candidates').order('desc').collect();
+  },
+});
+
+export const updateScoreAndSummary = mutation({
+  args: {
+    id: v.id('candidates'),
+    score: v.number(),
+    summary: v.any(),
+  },
+  handler: async (ctx, { id, score, summary }) => {
+    await ctx.db.patch(id, {
+      resumeScore: score,
+      resumeSummary: summary,
+    });
+  },
+});
+
+export const getPendingScoring = query({
+  handler: async (ctx) => {
+    return await ctx.db
+      .query('candidates')
+      .filter((q) => q.eq(q.field('resumeScore'), undefined))
+      .collect();
+  },
+});
+
+export const addCandidate = mutation({
+  args: {
+    storageId: v.id('_storage'),
+    name: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    jobId: v.id('jobs'),
+  },
+  handler: async (ctx, args) => {
+    // Validate jobId exists in jobs table
+    const job = await ctx.db.get(args.jobId);
+    if (!job) {
+      throw new Error(`Invalid jobId: ${args.jobId}`);
+    }
+    const candidateId = await ctx.db.insert('candidates', {
+      name: args.name,
+      email: args.email,
+      phone: args.phone,
+      resumeScore: undefined,
+      resumeId: args.storageId,
+      jobId: args.jobId,
+    });
+    return candidateId;
+  },
+});
+
+export const getJob = query({
+  args: { id: v.id('jobs') },
+  handler: async (ctx, { id }) => {
+    const job = await ctx.db.get(id);
+    return job; // Returns a single object or null
+  },
+});
+
+export const inspectCandidate = query({
+  args: { id: v.id('candidates') },
+  handler: async (ctx, { id }) => {
+    const candidate = await ctx.db.get(id);
+    return candidate; // For debugging
+  },
+});
+
+export const fixCandidateJobId = mutation({
+  args: { id: v.id('candidates'), jobId: v.id('jobs') },
+  handler: async (ctx, { id, jobId }) => {
+    const job = await ctx.db.get(jobId);
+    if (!job) {
+      throw new Error(`Invalid jobId: ${jobId}`);
+    }
+    await ctx.db.patch(id, { jobId });
+  },
+});
+
+export const getResumeUrl = query({
+  args: { storageId: v.id('_storage') },
+  handler: async (ctx, { storageId }) => {
+    const url = await ctx.storage.getUrl(storageId);
+    return url; // Returns the URL for the stored file or null
+  },
+});
+
+export const saveSummary = mutation({
+  args: {
+    candidateId: v.id('candidates'),
+    summary: v.string(),
+    transcript: v.string(),
+    duration: v.number(),
+    totalExchanges: v.number(),
+    completedAt: v.number(),
+  },
+  handler: async (ctx, args) => {
+    // Update the existing candidate record with interview summary
+    await ctx.db.patch(args.candidateId, {
+      interviewSummary: JSON.stringify({
+        summary: args.summary,
+        transcript: args.transcript,
+        duration: args.duration,
+        totalExchanges: args.totalExchanges,
+        completedAt: args.completedAt,
+      }),
+    });
+
+    return { success: true, candidateId: args.candidateId };
+  },
+});
+
+export const addCodingReport = mutation({
+  args: {
+    candidateId: v.id('candidates'),
+    report: v.string(),
+  },
+  handler: async (ctx, { candidateId, report }) => {
+    await ctx.db.patch(candidateId, {
+      codingReport: report,
+    });
+  },
+});

@@ -1,0 +1,56 @@
+import { defineSchema, defineTable } from 'convex/server';
+import { v } from 'convex/values';
+
+export default defineSchema({
+  candidates: defineTable({
+    name: v.string(),
+    email: v.string(),
+    phone: v.string(),
+    jobId: v.id('jobs'), // reference to applied job terminal not working bro
+    resumeId: v.id('_storage'), // uploaded resume file
+    resumeScore: v.optional(v.number()), // AI score vs a specific job
+    resumeSummary: v.optional(v.string()),
+    codingReport: v.optional(v.string()),
+    interviewSummary: v.optional(v.string()),
+  }),
+
+  jobs: defineTable({
+    title: v.string(),
+    description: v.string(),
+    requirements: v.string(), // plain text or JSON of skills
+  }),
+
+  codingSubmissions: defineTable({
+    candidateId: v.id('candidates'),
+    questionId: v.string(),
+    code: v.string(),
+    language: v.string(),
+    status: v.string(),
+    score: v.number(),
+  }),
+
+  interviewSessions: defineTable({
+    candidateId: v.id('candidates'),
+    transcript: v.string(),
+    score: v.number(),
+    startedAt: v.number(),
+    endedAt: v.number(),
+  }),
+
+  results: defineTable({
+    candidateId: v.id('candidates'),
+    resumeScore: v.number(),
+    codingScore: v.number(),
+    interviewScore: v.number(),
+    totalScore: v.number(),
+    status: v.string(), // "qualified" | "not_qualified"
+  }),
+
+  questions: defineTable({
+    title: v.string(),
+    description: v.string(),
+    difficulty: v.string(),
+    sampleTests: v.string(), // JSON string of sample test cases
+    hiddenTests: v.string(), // JSON string of hidden test cases
+  }),
+});
