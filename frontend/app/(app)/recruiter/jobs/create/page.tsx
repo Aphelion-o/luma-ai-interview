@@ -1,8 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import JobForm from '@/app/components/JobForm';
+import { api } from '@/convex/_generated/api';
+
+import { useState } from 'react';
+
+import { useRouter } from 'next/navigation';
+
+import { useMutation } from 'convex/react';
+import { toast } from 'sonner';
 
 interface JobFormData {
   title: string;
@@ -13,47 +19,25 @@ interface JobFormData {
 export default function CreateJobPage() {
   const [isLoading, setIsLoading] = useState(false);
   const router = useRouter();
-  // const { toast } = useToast();
+  const createJob = useMutation(api.resume.createJob);
 
   const handleJobSubmit = async (formData: JobFormData) => {
     setIsLoading(true);
 
     try {
-      // TODO: Replace with your actual API call
-      const response = await fetch('/api/jobs', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          title: formData.title,
-          description: formData.description,
-          requirements: formData.requirements,
-          created_at: new Date().toISOString(),
-          status: 'active',
-        }),
+      await createJob({
+        title: formData.title,
+        description: formData.description,
+        requirements: formData.requirements,
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to create job');
-      }
-
-      const result = await response.json();
-
-      // toast({
-      //   title: 'Success!',
-      //   description: 'Job opening created successfully.',
-      // });
-
-      // Redirect to jobs list or dashboard after successful creation
+      toast.success('Job opening created successfully.');
       router.push('/recruiter/dashboard');
     } catch (error) {
       console.error('Error creating job:', error);
-      // toast({
-      //   title: 'Error',
-      //   description: 'Failed to create job opening. Please try again.',
-      //   variant: 'destructive',
-      // });
+      toast.error(
+        error instanceof Error ? error.message : 'Failed to create job opening.'
+      );
     } finally {
       setIsLoading(false);
     }
@@ -62,7 +46,9 @@ export default function CreateJobPage() {
   return (
     <div className="container mx-auto px-4 py-8">
       <div className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight">Create New Job Opening</h1>
+        <h1 className="text-3xl font-bold tracking-tight">
+          Create New Job Opening
+        </h1>
         <p className="text-muted-foreground mt-2">
           Add a new position to attract the right candidates
         </p>

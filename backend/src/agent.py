@@ -3,24 +3,38 @@ import json
 import logging
 import os
 import time
+from pathlib import Path
 
 from convex import ConvexClient
 from dotenv import load_dotenv
+from google import genai
 from livekit import agents
 from livekit.agents import (
     Agent,
     AgentSession,
     AgentStateChangedEvent,
     ConversationItemAddedEvent,
-    RoomInputOptions,
     UserStateChangedEvent,
+    room_io,
 )
-from livekit.api import ListParticipantsRequest, LiveKitAPI
 from livekit.plugins import google, noise_cancellation
 
 logger = logging.getLogger("ai-interviewer")
 
-load_dotenv(".env.local")
+load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
+REALTIME_MODEL = os.getenv(
+    "LIVEKIT_GEMINI_MODEL", "gemini-2.5-flash-native-audio-preview-12-2025"
+)
+SUMMARY_MODEL = os.getenv("GEMINI_SUMMARY_MODEL", "gemini-2.5-pro")
+
+
+def interview_api_key() -> str | None:
+    """Interview key, so it can live in a separate project/quota from resume scoring."""
+    return (
+        os.getenv("INTERVIEW_GEMINI_API_KEY")
+        or os.getenv("GEMINI_API_KEY")
+        or os.getenv("GOOGLE_API_KEY")
+    )
 
 
 class Assistant(Agent):
@@ -296,15 +310,20 @@ async def generate_interview_summary(conversation_log: list, user_data: dict) ->
         Keep the summary constructive and professional - this will be reviewed by the hiring team.
         """
 
-        # Use Google's text generation API for summary
-        import google.generativeai as genai
+        # Use Google GenAI async client for summary
+        api_key = interview_api_key()
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY or GOOGLE_API_KEY not configured")
 
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        model = genai.GenerativeModel("gemini-2.5-pro")
-        response = model.generate_content(summary_prompt)
+        client = genai.Client(api_key=api_key)
+        response = await client.aio.models.generate_content(
+            model=SUMMARY_MODEL,
+            contents=summary_prompt,
+        )
+        summary_text = response.text or "Summary generation returned empty output."
 
         return {
-            "summary": response.text,
+            "summary": summary_text,
             "transcript": transcript,
             "duration_minutes": round(
                 (conversation_log[-1]["timestamp"] - conversation_log[0]["timestamp"])
@@ -397,6 +416,9 @@ async def entrypoint(ctx: agents.JobContext):
     username = ""
     user_data = {}
     candidate_id = None
+    candidate_identity = None
+    user_end_task: asyncio.Task | None = None
+    monitor_task: asyncio.Task | None = None
 
     # --- Utility functions ---
     def reset_timeout():
@@ -508,7 +530,7 @@ async def entrypoint(ctx: agents.JobContext):
                 idle_time = time.time() - last_interaction_time
                 if (
                     idle_time > IDLE_TIMEOUT_SECONDS
-                    and not still_there_prompt_sent
+                    and still_there_prompt_sent
                     and interview_state == InterviewState.ACTIVE
                 ):
                     await transition_to(InterviewState.ENDING)
@@ -549,6 +571,9 @@ async def entrypoint(ctx: agents.JobContext):
             return  # Already handling end
 
         interview_state = InterviewState.ENDING
+        if monitor_task and not monitor_task.done():
+            monitor_task.cancel()
+
         logger.info("User initiated call end - saving summary without goodbye")
         logger.info(f"Candidate ID: {candidate_id}")
         logger.info(f"Conversation log length: {len(conversation_log)}")
@@ -577,38 +602,44 @@ async def entrypoint(ctx: agents.JobContext):
                 f"Skipping summary: candidate_id={candidate_id}, conversation_log_length={len(conversation_log)}"
             )
 
-    # --- Get participant info ---
+    def schedule_user_end():
+        nonlocal user_end_task
+        if interview_state != InterviewState.ENDING and user_end_task is None:
+            user_end_task = asyncio.create_task(handle_user_initiated_end())
+
+    # --- Connect & wait for candidate participant ---
+    await ctx.connect()
     try:
-        async with LiveKitAPI() as lkapi:
-            res = await lkapi.room.list_participants(
-                ListParticipantsRequest(room=ctx.room.name)
-            )
-            if res.participants:
-                # Assuming the first participant is the candidate
-                participant = res.participants[0]
-                username = participant.name
-                logger.info("participant: %s", participant)
-                if participant.metadata:
-                    try:
-                        metadata = json.loads(participant.metadata)
-                        candidate_id = metadata.get("candidateId")
-                        logger.info(f"Found candidate_id: {candidate_id}")
-                    except json.JSONDecodeError as e:
-                        logger.error(f"Failed to parse participant metadata: {e}")
+        participant = await asyncio.wait_for(ctx.wait_for_participant(), timeout=30.0)
+        username = participant.name or ""
+        candidate_identity = participant.identity
+        logger.info("Candidate joined: identity=%s name=%s", candidate_identity, username)
+        if participant.metadata:
+            try:
+                metadata = json.loads(participant.metadata)
+                candidate_id = metadata.get("candidateId")
+                logger.info(f"Found candidate_id: {candidate_id}")
+            except json.JSONDecodeError as e:
+                logger.error(f"Failed to parse participant metadata: {e}")
 
         if candidate_id:
             user_data = await get_user_data_from_db(candidate_id)
             logger.info("Loaded user data for: %s", user_data.get("name", "Unknown"))
         else:
             logger.warning("Could not find candidateId in participant metadata.")
-
+    except asyncio.TimeoutError:
+        logger.warning("Timed out waiting for candidate participant to join.")
     except Exception as e:
         logger.error(f"Error loading participant/user data: {e}")
 
     # --- Session setup ---
+    api_key = interview_api_key()
     session = AgentSession(
-        llm=google.beta.realtime.RealtimeModel(
-            model="gemini-2.0-flash-exp",
+        llm=google.realtime.RealtimeModel(
+            model=REALTIME_MODEL,
+            api_key=api_key if api_key else agents.NOT_GIVEN,
+            # The SDK defaults to API v1, where the Live endpoint 404s.
+            api_version=os.getenv("GEMINI_LIVE_API_VERSION", "v1beta"),
             voice="Puck",
             temperature=0.7,
             instructions="You are a professional AI interviewer",
@@ -618,17 +649,19 @@ async def entrypoint(ctx: agents.JobContext):
     @ctx.room.on("participant_disconnected")
     def on_participant_disconnected(participant):
         logger.info(f"Participant disconnected: {participant.identity}")
-        if (
-            interview_state != InterviewState.ENDING
-            and participant.identity != "ai-interviewer"
-        ):
-            asyncio.create_task(handle_user_initiated_end())
+        local_identity = getattr(ctx.room.local_participant, "identity", None)
+        is_candidate = (
+            participant.identity == candidate_identity
+            if candidate_identity
+            else participant.identity != local_identity
+        )
+        if is_candidate:
+            schedule_user_end()
 
     @ctx.room.on("disconnected")
     def on_room_disconnected():
         logger.info("Room disconnected")
-        if interview_state != InterviewState.ENDING:
-            asyncio.create_task(handle_user_initiated_end())
+        schedule_user_end()
 
     @session.on("user_state_changed")
     def on_user_state_changed(ev: UserStateChangedEvent):
@@ -659,7 +692,7 @@ async def entrypoint(ctx: agents.JobContext):
     @session.on("conversation_item_added")
     def on_conversation_item_added(ev: ConversationItemAddedEvent):
         nonlocal conversation_log
-        text = ev.item.text_content
+        text = ev.item.text_content or ""
         role = ev.item.role
         speaker = "unknown"
         if role == "user":
@@ -676,8 +709,11 @@ async def entrypoint(ctx: agents.JobContext):
     await session.start(
         room=ctx.room,
         agent=Assistant(username=username, user_data=user_data),
-        room_input_options=RoomInputOptions(
-            noise_cancellation=noise_cancellation.BVC(), close_on_disconnect=False
+        room_options=room_io.RoomOptions(
+            audio_input=room_io.AudioInputOptions(
+                noise_cancellation=noise_cancellation.BVC(),
+            ),
+            close_on_disconnect=False,
         ),
     )
 
@@ -685,7 +721,6 @@ async def entrypoint(ctx: agents.JobContext):
     monitor_task = asyncio.create_task(monitor_interview())
 
     # Greeting
-    # Change this part at the bottom:
     if user_data.get("name") and user_data.get("position"):
         greeting = f"Greet {user_data['name']} warmly and mention you're excited to interview them for the {user_data['position']} role. Mention that this demo interview lasts about 3 minutes and ask if they're ready to begin."
     elif username:
@@ -695,25 +730,24 @@ async def entrypoint(ctx: agents.JobContext):
 
     await session.generate_reply(instructions=greeting)
 
-    # At the end of entrypoint function, replace:
     try:
         await monitor_task
-    except Exception as e:
-        logger.error(f"Monitor task error: {e}")
-
-    # With:
-    try:
-        await monitor_task
+    except asyncio.CancelledError:
+        pass
     except Exception as e:
         logger.error(f"Monitor task error: {e}")
     finally:
-        # Ensure task cleanup
-        if not monitor_task.done():
+        if monitor_task and not monitor_task.done():
             monitor_task.cancel()
             try:
                 await monitor_task
             except asyncio.CancelledError:
                 pass
+        if user_end_task is not None:
+            try:
+                await user_end_task
+            except Exception as e:
+                logger.error(f"Error awaiting user end task: {e}")
 
 
 if __name__ == "__main__":

@@ -1,27 +1,22 @@
 [project]
-name = "agent-starter-node"
+name = "luma-ai-interview-backend"
 version = "0.1.0"
-description = "Add your description here"
+description = "FastAPI resume scoring service and LiveKit voice interview agent for Luma AI Interview."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "convex>=0.7.0",
-    "datasets>=4.1.1",
+    "convex>=0.8.0",
     "fastapi>=0.117.1",
-    "google-genai>=1.39.1",
-    "google-generativeai>=0.8.5",
-    "hf-transfer>=0.1.9",
-    "livekit-agents[cartesia,deepgram,google,openai,silero,turn-detector]~=1.2",
-    "livekit-plugins-noise-cancellation~=0.2",
-    "nltk>=3.9.1",
+    "google-genai>=3.0.0",
+    "httpx>=0.28.0",
+    "livekit-agents[google,silero,turn-detector]>=1.5.0",
+    "livekit-plugins-noise-cancellation>=0.3.0",
     "pdf2image>=1.17.0",
-    "pdfplumber>=0.11.7",
+    "pdfplumber>=0.11.11",
+    "pydantic>=2.11.0",
     "pytesseract>=0.3.13",
-    "python-dotenv>=1.1.1",
+    "python-docx>=1.1.0",
+    "python-dotenv>=1.2.0",
     "requests>=2.32.5",
-    "scikit-learn>=1.7.2",
-    "sentence-transformers>=5.1.1",
-    "textstat>=0.7.10",
-    "transformers[torch]>=4.56.2",
     "uvicorn>=0.37.0",
 ]

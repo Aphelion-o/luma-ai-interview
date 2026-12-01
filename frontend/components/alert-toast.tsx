@@ -1,8 +1,10 @@
 'use client';
 
 import { ReactNode } from 'react';
-import { toast as sonnerToast } from 'sonner';
+
 import { WarningIcon } from '@phosphor-icons/react/dist/ssr';
+import { toast as sonnerToast } from 'sonner';
+
 import { Alert, AlertDescription, AlertTitle } from './ui/alert';
 
 interface ToastProps {
@@ -13,7 +15,9 @@ interface ToastProps {
 
 export function toastAlert(toast: Omit<ToastProps, 'id'>) {
   return sonnerToast.custom(
-    (id) => <AlertToast id={id} title={toast.title} description={toast.description} />,
+    id => (
+      <AlertToast id={id} title={toast.title} description={toast.description} />
+    ),
     { duration: 10_000 }
   );
 }

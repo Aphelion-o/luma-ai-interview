@@ -1,5 +1,6 @@
-import { type TrackReference, VideoTrack } from '@livekit/components-react';
 import { cn } from '@/lib/utils';
+
+import { type TrackReference, VideoTrack } from '@livekit/components-react';
 
 interface AgentAudioTileProps {
   videoTrack: TrackReference;

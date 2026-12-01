@@ -1,26 +1,38 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Briefcase, Code, TestTube } from 'lucide-react';
 import { buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+import {
+  Briefcase,
+  ClipboardList,
+  FilePlus2,
+  LayoutDashboard,
+} from 'lucide-react';
 
 const links = [
   {
     href: '/resume',
-    label: 'Resume',
+    label: 'Apply',
     icon: <Briefcase className="h-4 w-4" />,
   },
   {
-    href: '/coding',
-    label: 'Coding',
-    icon: <Code className="h-4 w-4" />,
+    href: '/recruiter/dashboard',
+    label: 'Dashboard',
+    icon: <LayoutDashboard className="h-4 w-4" />,
   },
   {
-    href: '/start-test',
-    label: 'Start Test',
-    icon: <TestTube className="h-4 w-4" />,
+    href: '/recruiter/jobs/create',
+    label: 'Post Job',
+    icon: <FilePlus2 className="h-4 w-4" />,
+  },
+  {
+    href: '/coding/result',
+    label: 'Results',
+    icon: <ClipboardList className="h-4 w-4" />,
   },
 ];
 
@@ -35,7 +47,9 @@ export function Navbar() {
           href={href}
           className={cn(
             buttonVariants({ variant: 'ghost' }),
-            pathname === href ? 'bg-muted hover:bg-muted' : 'hover:bg-transparent hover:underline',
+            pathname === href
+              ? 'bg-muted hover:bg-muted'
+              : 'hover:bg-transparent hover:underline',
             'justify-start'
           )}
         >

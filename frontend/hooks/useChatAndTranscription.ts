@@ -1,4 +1,7 @@
+import { transcriptionToChatMessage } from '@/lib/utils';
+
 import { useMemo } from 'react';
+
 import {
   type ReceivedChatMessage,
   type TextStreamData,
@@ -6,7 +9,6 @@ import {
   useRoomContext,
   useTranscriptions,
 } from '@livekit/components-react';
-import { transcriptionToChatMessage } from '@/lib/utils';
 
 export default function useChatAndTranscription() {
   const transcriptions: TextStreamData[] = useTranscriptions();
@@ -15,7 +17,9 @@ export default function useChatAndTranscription() {
 
   const mergedTranscriptions = useMemo(() => {
     const merged: Array<ReceivedChatMessage> = [
-      ...transcriptions.map((transcription) => transcriptionToChatMessage(transcription, room)),
+      ...transcriptions.map(transcription =>
+        transcriptionToChatMessage(transcription, room)
+      ),
       ...chat.chatMessages,
     ];
     return merged.sort((a, b) => a.timestamp - b.timestamp);

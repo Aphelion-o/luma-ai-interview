@@ -1,11 +1,18 @@
 'use client';
 
-import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+
+import { useState } from 'react';
 
 interface JobFormData {
   title: string;
@@ -19,7 +26,11 @@ interface JobFormProps {
   isLoading?: boolean;
 }
 
-export default function JobForm({ onSubmit, initialData, isLoading = false }: JobFormProps) {
+export default function JobForm({
+  onSubmit,
+  initialData,
+  isLoading = false,
+}: JobFormProps) {
   const [formData, setFormData] = useState<JobFormData>({
     title: initialData?.title || '',
     description: initialData?.description || '',
@@ -66,10 +77,10 @@ export default function JobForm({ onSubmit, initialData, isLoading = false }: Jo
   };
 
   const handleInputChange = (field: keyof JobFormData, value: string) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
+    setFormData(prev => ({ ...prev, [field]: value }));
     // Clear error when user starts typing
     if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: undefined }));
+      setErrors(prev => ({ ...prev, [field]: undefined }));
     }
   };
 
@@ -77,7 +88,9 @@ export default function JobForm({ onSubmit, initialData, isLoading = false }: Jo
     <Card className="mx-auto w-full max-w-2xl">
       <CardHeader>
         <CardTitle>Create Job Opening</CardTitle>
-        <CardDescription>Fill in the details for the new job opening</CardDescription>
+        <CardDescription>
+          Fill in the details for the new job opening
+        </CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-6">
@@ -88,10 +101,12 @@ export default function JobForm({ onSubmit, initialData, isLoading = false }: Jo
               type="text"
               placeholder="e.g. Senior Frontend Developer"
               value={formData.title}
-              onChange={(e) => handleInputChange('title', e.target.value)}
+              onChange={e => handleInputChange('title', e.target.value)}
               className={errors.title ? 'border-red-500' : ''}
             />
-            {errors.title && <p className="text-sm text-red-500">{errors.title}</p>}
+            {errors.title && (
+              <p className="text-sm text-red-500">{errors.title}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -100,10 +115,12 @@ export default function JobForm({ onSubmit, initialData, isLoading = false }: Jo
               id="description"
               placeholder="Describe the role, responsibilities, and what the candidate will be working on..."
               value={formData.description}
-              onChange={(e) => handleInputChange('description', e.target.value)}
+              onChange={e => handleInputChange('description', e.target.value)}
               className={`min-h-[120px] ${errors.description ? 'border-red-500' : ''}`}
             />
-            {errors.description && <p className="text-sm text-red-500">{errors.description}</p>}
+            {errors.description && (
+              <p className="text-sm text-red-500">{errors.description}</p>
+            )}
           </div>
 
           <div className="space-y-2">
@@ -112,10 +129,12 @@ export default function JobForm({ onSubmit, initialData, isLoading = false }: Jo
               id="requirements"
               placeholder="List the required skills, experience, qualifications, and any specific requirements..."
               value={formData.requirements}
-              onChange={(e) => handleInputChange('requirements', e.target.value)}
+              onChange={e => handleInputChange('requirements', e.target.value)}
               className={`min-h-[120px] ${errors.requirements ? 'border-red-500' : ''}`}
             />
-            {errors.requirements && <p className="text-sm text-red-500">{errors.requirements}</p>}
+            {errors.requirements && (
+              <p className="text-sm text-red-500">{errors.requirements}</p>
+            )}
           </div>
 
           <div className="flex gap-4 pt-4">

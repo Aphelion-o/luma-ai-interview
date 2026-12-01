@@ -1,15 +1,20 @@
+'use client';
 
-"use client";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { CheckCircle, XCircle } from "lucide-react";
+import { CheckCircle, XCircle } from 'lucide-react';
 
 interface TestCase {
   name: string;
   input: string;
   expectedOutput: string;
-  status: "passed" | "failed" | "pending";
+  status: 'passed' | 'failed' | 'pending';
 }
 
 interface TestCasesProps {
@@ -30,9 +35,15 @@ const TestCases: React.FC<TestCasesProps> = ({ testCases }) => {
             <AccordionItem value={`item-${index}`} key={index}>
               <AccordionTrigger className="px-4 py-2 text-sm font-medium text-white">
                 <div className="flex items-center gap-2">
-                  {testCase.status === "passed" && <CheckCircle className="h-4 w-4 text-green-500" />}
-                  {testCase.status === "failed" && <XCircle className="h-4 w-4 text-red-500" />}
-                  {testCase.status === "pending" && <div className="h-4 w-4 rounded-full bg-slate-500" />}
+                  {testCase.status === 'passed' && (
+                    <CheckCircle className="h-4 w-4 text-green-500" />
+                  )}
+                  {testCase.status === 'failed' && (
+                    <XCircle className="h-4 w-4 text-red-500" />
+                  )}
+                  {testCase.status === 'pending' && (
+                    <div className="h-4 w-4 rounded-full bg-slate-500" />
+                  )}
                   {testCase.name}
                 </div>
               </AccordionTrigger>
@@ -40,11 +51,15 @@ const TestCases: React.FC<TestCasesProps> = ({ testCases }) => {
                 <div className="space-y-2">
                   <div>
                     <p className="font-semibold">Input:</p>
-                    <pre className="font-mono text-xs whitespace-pre-wrap">{testCase.input}</pre>
+                    <pre className="font-mono text-xs whitespace-pre-wrap">
+                      {testCase.input}
+                    </pre>
                   </div>
                   <div>
                     <p className="font-semibold">Expected Output:</p>
-                    <pre className="font-mono text-xs whitespace-pre-wrap">{testCase.expectedOutput}</pre>
+                    <pre className="font-mono text-xs whitespace-pre-wrap">
+                      {testCase.expectedOutput}
+                    </pre>
                   </div>
                 </div>
               </AccordionContent>

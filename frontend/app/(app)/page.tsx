@@ -1,6 +1,8 @@
-import Link from 'next/link';
-import { ArrowRight, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+
+import Link from 'next/link';
+
+import { ArrowRight, Sparkles } from 'lucide-react';
 
 export default function LandingPage() {
   return (
@@ -17,8 +19,8 @@ export default function LandingPage() {
           Find Your Next Hire, Faster.
         </h1>
         <p className="animate-fade-in-up mx-auto mb-10 max-w-2xl text-lg text-gray-300 md:text-xl">
-          Our intelligent platform automates candidate screening and interviews, so you can focus on
-          what matters: building the best team.
+          Our intelligent platform automates candidate screening and interviews,
+          so you can focus on what matters: building the best team.
         </p>
         <div className="animate-fade-in">
           <Link href="/resume">

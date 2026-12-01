@@ -1,9 +1,11 @@
 'use client';
 
-import * as React from 'react';
-import { type VariantProps, cva } from 'class-variance-authority';
-import * as TogglePrimitive from '@radix-ui/react-toggle';
 import { cn } from '@/lib/utils';
+
+import * as React from 'react';
+
+import * as TogglePrimitive from '@radix-ui/react-toggle';
+import { type VariantProps, cva } from 'class-variance-authority';
 
 const toggleVariants = cva(
   [
@@ -48,7 +50,8 @@ function Toggle({
   variant,
   size,
   ...props
-}: React.ComponentProps<typeof TogglePrimitive.Root> & VariantProps<typeof toggleVariants>) {
+}: React.ComponentProps<typeof TogglePrimitive.Root> &
+  VariantProps<typeof toggleVariants>) {
   return (
     <TogglePrimitive.Root
       data-slot="toggle"

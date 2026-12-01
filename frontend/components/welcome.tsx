@@ -36,8 +36,15 @@ export const Welcome = ({
         />
       </svg>
 
-      <p className="text-fg1 max-w-prose pt-1 leading-6 font-medium">Begin the Interview</p>
-      <Button variant="primary" size="lg" onClick={onStartCall} className="mt-6 w-64 font-mono">
+      <p className="text-fg1 max-w-prose pt-1 leading-6 font-medium">
+        Begin the Interview
+      </p>
+      <Button
+        variant="primary"
+        size="lg"
+        onClick={onStartCall}
+        className="mt-6 w-64 font-mono"
+      >
         {startButtonText}
       </Button>
     </section>

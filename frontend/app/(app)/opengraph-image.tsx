@@ -1,12 +1,14 @@
+import { APP_CONFIG_DEFAULTS } from '@/app-config';
+import { getAppConfig } from '@/lib/utils';
+
 import { headers } from 'next/headers';
 import { ImageResponse } from 'next/og';
+
 import getImageSize from 'buffer-image-size';
 import mime from 'mime';
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { APP_CONFIG_DEFAULTS } from '@/app-config';
-import { getAppConfig } from '@/lib/utils';
 
 type Dimensions = {
   width: number;
@@ -29,8 +31,12 @@ function isRemoteFile(uri: string) {
   return uri.startsWith('http');
 }
 
+function normalizePublicSubpath(uri: string) {
+  return uri.replace(/^\/+/, '').replace(/^public\//, '');
+}
+
 function doesLocalFileExist(uri: string) {
-  return existsSync(join(process.cwd(), uri));
+  return existsSync(join(process.cwd(), 'public', normalizePublicSubpath(uri)));
 }
 
 // LOCAL FILES MUST BE IN PUBLIC FOLDER
@@ -38,14 +44,20 @@ async function loadFileData(filePath: string): Promise<ArrayBuffer> {
   if (isRemoteFile(filePath)) {
     const response = await fetch(filePath);
     if (!response.ok) {
-      throw new Error(`Failed to fetch ${filePath} - ${response.status} ${response.statusText}`);
+      throw new Error(
+        `Failed to fetch ${filePath} - ${response.status} ${response.statusText}`
+      );
     }
     return await response.arrayBuffer();
   }
 
+  const publicFilePath = normalizePublicSubpath(filePath);
+
   // Try file system first (works in local development)
-  if (doesLocalFileExist(filePath)) {
-    const buffer = await readFile(join(process.cwd(), filePath));
+  if (doesLocalFileExist(publicFilePath)) {
+    const buffer = await readFile(
+      join(process.cwd(), 'public', publicFilePath)
+    );
     return buffer.buffer.slice(
       buffer.byteOffset,
       buffer.byteOffset + buffer.byteLength
@@ -53,18 +65,22 @@ async function loadFileData(filePath: string): Promise<ArrayBuffer> {
   }
 
   // Fallback to fetching from public URL (works in production)
-  const publicFilePath = filePath.replace('public/', '');
   const fontUrl = `https://${process.env.VERCEL_URL}/${publicFilePath}`;
 
   const response = await fetch(fontUrl);
   if (!response.ok) {
-    throw new Error(`Failed to fetch ${fontUrl} - ${response.status} ${response.statusText}`);
+    throw new Error(
+      `Failed to fetch ${fontUrl} - ${response.status} ${response.statusText}`
+    );
   }
 
   return await response.arrayBuffer();
 }
 
-async function getImageData(uri: string, fallbackUri?: string): Promise<ImageData> {
+async function getImageData(
+  uri: string,
+  fallbackUri?: string
+): Promise<ImageData> {
   try {
     const fileData = await loadFileData(uri);
     const buffer = Buffer.from(fileData);
@@ -82,7 +98,10 @@ async function getImageData(uri: string, fallbackUri?: string): Promise<ImageDat
   }
 }
 
-function scaleImageSize(size: { width: number; height: number }, desiredHeight: number) {
+function scaleImageSize(
+  size: { width: number; height: number },
+  desiredHeight: number
+) {
   const scale = desiredHeight / size.height;
   return {
     width: size.width * scale,
@@ -106,9 +125,9 @@ export default async function Image() {
   const appConfig = await getAppConfig(hdrs);
 
   const pageTitle = cleanPageTitle(appConfig.pageTitle);
-  const logoUri = appConfig.logoDark || appConfig.logo;
-  const isLogoUriLocal = logoUri.includes('lk-logo');
-  const wordmarkUri = logoUri === APP_CONFIG_DEFAULTS.logoDark ? 'public/lk-wordmark.svg' : logoUri;
+  const logoUri = appConfig.logoDark || appConfig.logo || '/logo.svg';
+  const isLogoUriLocal = !isRemoteFile(logoUri);
+  const wordmarkUri = 'public/logo.svg';
 
   // Load fonts - use file system in dev, fetch in production
   let commitMonoData: ArrayBuffer | undefined;
@@ -123,106 +142,116 @@ export default async function Image() {
   }
 
   // bg
-  const { base64: bgSrcBase64 } = await getImageData('public/opengraph-image-bg.png');
+  const { base64: bgSrcBase64 } = await getImageData(
+    'public/opengraph-image-bg.png'
+  );
 
   // wordmark
-  const { base64: wordmarkSrcBase64, dimensions: wordmarkDimensions } = isLogoUriLocal
-    ? await getImageData(wordmarkUri)
-    : await getImageData(logoUri);
-  const wordmarkSize = scaleImageSize(wordmarkDimensions, isLogoUriLocal ? 32 : 64);
+  const { base64: wordmarkSrcBase64, dimensions: wordmarkDimensions } =
+    isLogoUriLocal
+      ? await getImageData(wordmarkUri)
+      : await getImageData(logoUri, 'public/logo.svg');
+  const wordmarkSize = scaleImageSize(
+    wordmarkDimensions,
+    isLogoUriLocal ? 32 : 64
+  );
 
   // logo
-  const { base64: logoSrcBase64, dimensions: logoDimensions } = await getImageData(
-    logoUri,
-    'public/lk-logo-dark.svg'
-  );
+  const { base64: logoSrcBase64, dimensions: logoDimensions } =
+    await getImageData(logoUri, 'public/logo.svg');
   const logoSize = scaleImageSize(logoDimensions, 24);
 
   return new ImageResponse(
-    (
-      // ImageResponse JSX element
+    // ImageResponse JSX element
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: size.width,
+        height: size.height,
+        backgroundImage: `url(${bgSrcBase64})`,
+        backgroundSize: '100% 100%',
+        backgroundPosition: 'center',
+        backgroundRepeat: 'no-repeat',
+      }}
+    >
+      {/* wordmark */}
       <div
         style={{
+          position: 'absolute',
+          top: 30,
+          left: 30,
           display: 'flex',
           alignItems: 'center',
-          justifyContent: 'center',
-          width: size.width,
-          height: size.height,
-          backgroundImage: `url(${bgSrcBase64})`,
-          backgroundSize: '100% 100%',
-          backgroundPosition: 'center',
-          backgroundRepeat: 'no-repeat',
+          gap: 10,
         }}
       >
-        {/* wordmark */}
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+        <img
+          src={wordmarkSrcBase64}
+          width={wordmarkSize.width}
+          height={wordmarkSize.height}
+        />
+      </div>
+      {/* logo */}
+      <div
+        style={{
+          position: 'absolute',
+          top: 200,
+          left: 460,
+          display: 'flex',
+          alignItems: 'center',
+          gap: 10,
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+        <img
+          src={logoSrcBase64}
+          width={logoSize.width}
+          height={logoSize.height}
+        />
+      </div>
+      {/* title */}
+      <div
+        style={{
+          position: 'absolute',
+          bottom: 100,
+          left: 30,
+          width: '380px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 16,
+        }}
+      >
         <div
           style={{
-            position: 'absolute',
-            top: 30,
-            left: 30,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
+            backgroundColor: '#1F1F1F',
+            padding: '2px 8px',
+            borderRadius: 4,
+            width: 72,
+            fontSize: 12,
+            fontFamily: 'CommitMono',
+            fontWeight: 600,
+            color: '#999999',
+            letterSpacing: 0.8,
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-          <img src={wordmarkSrcBase64} width={wordmarkSize.width} height={wordmarkSize.height} />
+          SANDBOX
         </div>
-        {/* logo */}
         <div
           style={{
-            position: 'absolute',
-            top: 200,
-            left: 460,
-            display: 'flex',
-            alignItems: 'center',
-            gap: 10,
+            fontSize: 48,
+            fontWeight: 300,
+            fontFamily: 'Everett',
+            color: 'white',
+            lineHeight: 1,
           }}
         >
-          {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
-          <img src={logoSrcBase64} width={logoSize.width} height={logoSize.height} />
-        </div>
-        {/* title */}
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 100,
-            left: 30,
-            width: '380px',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 16,
-          }}
-        >
-          <div
-            style={{
-              backgroundColor: '#1F1F1F',
-              padding: '2px 8px',
-              borderRadius: 4,
-              width: 72,
-              fontSize: 12,
-              fontFamily: 'CommitMono',
-              fontWeight: 600,
-              color: '#999999',
-              letterSpacing: 0.8,
-            }}
-          >
-            SANDBOX
-          </div>
-          <div
-            style={{
-              fontSize: 48,
-              fontWeight: 300,
-              fontFamily: 'Everett',
-              color: 'white',
-              lineHeight: 1,
-            }}
-          >
-            {pageTitle}
-          </div>
+          {pageTitle}
         </div>
       </div>
-    ),
+    </div>,
     // ImageResponse options
     {
       // For convenience, we can re-use the exported opengraph-image

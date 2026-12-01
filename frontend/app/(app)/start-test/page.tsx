@@ -1,33 +1,80 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
-import { useQuery } from 'convex/react';
-import { api } from '@/convex/_generated/api';
-import { Id } from '@/convex/_generated/dataModel';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Alert, AlertDescription } from '@/components/ui/alert';
+import { api } from '@/convex/_generated/api';
+import { Id } from '@/convex/_generated/dataModel';
+
+import React, { useEffect, useState } from 'react';
+
+import { useRouter, useSearchParams } from 'next/navigation';
+
+import { useQuery } from 'convex/react';
 import {
-  Loader2,
-  CheckCircle,
-  XCircle,
   AlertTriangle,
   Camera,
-  Mic,
-  Maximize,
+  CheckCircle,
   Code,
+  Loader2,
+  Maximize,
+  Mic,
+  XCircle,
 } from 'lucide-react';
+
+const SystemCheckItem = ({
+  icon: Icon,
+  label,
+  status,
+  isRequired = true,
+}: {
+  icon: React.ElementType;
+  label: string;
+  status: boolean;
+  isRequired?: boolean;
+}) => {
+  const getStatusIcon = () => {
+    if (status) return <CheckCircle className="w-5 h-5 text-green-500" />;
+    if (isRequired) return <XCircle className="w-5 h-5 text-red-500" />;
+    return <AlertTriangle className="w-5 h-5 text-yellow-500" />;
+  };
+
+  return (
+    <div className="flex items-center gap-3 p-2">
+      <Icon className="w-5 h-5 text-muted-foreground" />
+      <span className="flex-1 text-sm">{label}</span>
+      {getStatusIcon()}
+    </div>
+  );
+};
+
+const GuidelineItem = ({ emoji, text }: { emoji: string; text: string }) => (
+  <div className="flex items-start gap-3 p-2">
+    <span className="text-lg mt-0.5">{emoji}</span>
+    <span className="text-sm text-muted-foreground">{text}</span>
+  </div>
+);
 
 const StartTestPage: React.FC = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const candidateId = searchParams.get('candidateId') as Id<'candidates'> | null;
+  const candidateId = searchParams.get(
+    'candidateId'
+  ) as Id<'candidates'> | null;
 
-  const candidate = useQuery(api.resume.get, candidateId ? { id: candidateId } : 'skip');
+  const candidate = useQuery(
+    api.resume.get,
+    candidateId ? { id: candidateId } : 'skip'
+  );
 
   const [hasAgreedToTerms, setHasAgreedToTerms] = useState(false);
   const [hasSystemCheck, setHasSystemCheck] = useState(false);
@@ -39,48 +86,62 @@ const StartTestPage: React.FC = () => {
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  // Perform system checks
   useEffect(() => {
-    performSystemChecks();
-  }, []);
+    let cancelled = false;
 
-  const performSystemChecks = async () => {
-    try {
-      // Check camera access
+    const runChecks = async () => {
+      let camera = false;
+      let microphone = false;
+
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
-        setSystemChecks((prev) => ({ ...prev, camera: true }));
-        // Stop the stream immediately after checking
-        stream.getTracks().forEach((track) => track.stop());
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+        });
+        camera = true;
+        stream.getTracks().forEach(track => track.stop());
       } catch {
-        setSystemChecks((prev) => ({ ...prev, camera: false }));
+        camera = false;
       }
 
-      // Check microphone access
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        setSystemChecks((prev) => ({ ...prev, microphone: true }));
-        // Stop the stream immediately after checking
-        stream.getTracks().forEach((track) => track.stop());
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: true,
+        });
+        microphone = true;
+        stream.getTracks().forEach(track => track.stop());
       } catch {
-        setSystemChecks((prev) => ({ ...prev, microphone: false }));
+        microphone = false;
       }
 
-      // Check fullscreen capability
-      const canFullscreen = !!(
-        document.documentElement.requestFullscreen ||
-        (document.documentElement as any).webkitRequestFullscreen ||
-        (document.documentElement as any).mozRequestFullScreen ||
-        (document.documentElement as any).msRequestFullscreen
+      const docEl = document.documentElement as HTMLElement & {
+        webkitRequestFullscreen?: () => Promise<void>;
+        mozRequestFullScreen?: () => Promise<void>;
+        msRequestFullscreen?: () => Promise<void>;
+      };
+      const fullscreen = !!(
+        docEl.requestFullscreen ||
+        docEl.webkitRequestFullscreen ||
+        docEl.mozRequestFullScreen ||
+        docEl.msRequestFullscreen
       );
-      setSystemChecks((prev) => ({ ...prev, fullscreen: canFullscreen }));
 
-      setHasSystemCheck(true);
-    } catch (error) {
-      console.error('System check failed:', error);
-      setHasSystemCheck(true);
-    }
-  };
+      if (!cancelled) {
+        setSystemChecks({
+          camera,
+          microphone,
+          fullscreen,
+          javascript: true,
+        });
+        setHasSystemCheck(true);
+      }
+    };
+
+    void runChecks();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const handleStartAssessment = async () => {
     if (!candidateId) {
@@ -106,40 +167,7 @@ const StartTestPage: React.FC = () => {
     router.push(`/coding?candidateId=${candidateId}`);
   };
 
-  const allSystemChecksPass = Object.values(systemChecks).every((check) => check);
-
-  const SystemCheckItem = ({
-    icon: Icon,
-    label,
-    status,
-    isRequired = true,
-  }: {
-    icon: React.ElementType;
-    label: string;
-    status: boolean;
-    isRequired?: boolean;
-  }) => {
-    const getStatusIcon = () => {
-      if (status) return <CheckCircle className="w-5 h-5 text-green-500" />;
-      if (isRequired) return <XCircle className="w-5 h-5 text-red-500" />;
-      return <AlertTriangle className="w-5 h-5 text-yellow-500" />;
-    };
-
-    return (
-      <div className="flex items-center gap-3 p-2">
-        <Icon className="w-5 h-5 text-muted-foreground" />
-        <span className="flex-1 text-sm">{label}</span>
-        {getStatusIcon()}
-      </div>
-    );
-  };
-
-  const GuidelineItem = ({ emoji, text }: { emoji: string; text: string }) => (
-    <div className="flex items-start gap-3 p-2">
-      <span className="text-lg mt-0.5">{emoji}</span>
-      <span className="text-sm text-muted-foreground">{text}</span>
-    </div>
-  );
+  const allSystemChecksPass = Object.values(systemChecks).every(check => check);
 
   if (candidate === undefined) {
     return (
@@ -153,13 +181,18 @@ const StartTestPage: React.FC = () => {
     return (
       <div className="min-h-screen bg-slate-950 p-4 flex items-center justify-center">
         <Card className="w-full max-w-md bg-slate-900 border-slate-800 text-center">
-            <CardHeader>
-                <CardTitle className="text-2xl text-red-400">Candidate Not Found</CardTitle>
-            </CardHeader>
-            <CardContent>
-                <p className="text-slate-400 mb-6">The candidate ID is invalid or missing. Please return to the previous page and try again.</p>
-                <Button onClick={() => router.back()}>Go Back</Button>
-            </CardContent>
+          <CardHeader>
+            <CardTitle className="text-2xl text-red-400">
+              Candidate Not Found
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-slate-400 mb-6">
+              The candidate ID is invalid or missing. Please return to the
+              previous page and try again.
+            </p>
+            <Button onClick={() => router.back()}>Go Back</Button>
+          </CardContent>
         </Card>
       </div>
     );
@@ -171,7 +204,9 @@ const StartTestPage: React.FC = () => {
         <CardHeader className="text-center pb-8">
           <div className="flex items-center justify-center gap-2 mb-4">
             <Code className="w-8 h-8 text-blue-400" />
-            <CardTitle className="text-3xl font-bold text-white">Coding Assessment</CardTitle>
+            <CardTitle className="text-3xl font-bold text-white">
+              Coding Assessment
+            </CardTitle>
           </div>
           <CardDescription className="text-slate-400 text-base">
             Please complete the following steps before starting your assessment
@@ -182,7 +217,9 @@ const StartTestPage: React.FC = () => {
           {/* Candidate Information */}
           <Card className="bg-slate-800 border-slate-700">
             <CardHeader>
-              <CardTitle className="text-xl text-white">Candidate Information</CardTitle>
+              <CardTitle className="text-xl text-white">
+                Candidate Information
+              </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="space-y-2">
@@ -215,7 +252,9 @@ const StartTestPage: React.FC = () => {
           {/* System Requirements Check */}
           <Card className="bg-slate-800 border-slate-700">
             <CardHeader>
-              <CardTitle className="text-xl text-white">System Requirements</CardTitle>
+              <CardTitle className="text-xl text-white">
+                System Requirements
+              </CardTitle>
             </CardHeader>
             <CardContent>
               {!hasSystemCheck ? (
@@ -255,16 +294,36 @@ const StartTestPage: React.FC = () => {
           {/* Assessment Guidelines */}
           <Card className="bg-slate-800 border-slate-700">
             <CardHeader>
-              <CardTitle className="text-xl text-white">Assessment Guidelines</CardTitle>
+              <CardTitle className="text-xl text-white">
+                Assessment Guidelines
+              </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="space-y-1">
-                <GuidelineItem emoji="🚫" text="Do not switch tabs or minimize the browser window" />
-                <GuidelineItem emoji="🚫" text="Do not use external resources or search engines" />
-                <GuidelineItem emoji="🚫" text="Do not use developer tools or browser console" />
-                <GuidelineItem emoji="⏱️" text="You will have limited time to complete the assessment" />
-                <GuidelineItem emoji="👁️" text="Your activity will be monitored for security purposes" />
-                <GuidelineItem emoji="📹" text="Keep your face visible to the camera throughout the test" />
+                <GuidelineItem
+                  emoji="🚫"
+                  text="Do not switch tabs or minimize the browser window"
+                />
+                <GuidelineItem
+                  emoji="🚫"
+                  text="Do not use external resources or search engines"
+                />
+                <GuidelineItem
+                  emoji="🚫"
+                  text="Do not use developer tools or browser console"
+                />
+                <GuidelineItem
+                  emoji="⏱️"
+                  text="You will have limited time to complete the assessment"
+                />
+                <GuidelineItem
+                  emoji="👁️"
+                  text="Your activity will be monitored for security purposes"
+                />
+                <GuidelineItem
+                  emoji="📹"
+                  text="Keep your face visible to the camera throughout the test"
+                />
               </div>
             </CardContent>
           </Card>
@@ -276,16 +335,19 @@ const StartTestPage: React.FC = () => {
                 <Checkbox
                   id="terms"
                   checked={hasAgreedToTerms}
-                  onCheckedChange={(checked) => setHasAgreedToTerms(checked === true)}
+                  onCheckedChange={checked =>
+                    setHasAgreedToTerms(checked === true)
+                  }
                   className="mt-1 data-[state=checked]:bg-blue-600 data-[state=checked]:border-blue-600"
                 />
                 <Label
                   htmlFor="terms"
                   className="text-sm text-slate-300 leading-relaxed cursor-pointer"
                 >
-                  I agree to the terms and conditions and understand that my assessment will be
-                  monitored. I confirm that I will not use any external resources and will complete
-                  this assessment honestly.
+                  I agree to the terms and conditions and understand that my
+                  assessment will be monitored. I confirm that I will not use
+                  any external resources and will complete this assessment
+                  honestly.
                 </Label>
               </div>
             </CardContent>
@@ -297,8 +359,8 @@ const StartTestPage: React.FC = () => {
               <Alert className="max-w-md bg-yellow-900/20 border-yellow-400/50">
                 <AlertTriangle className="w-4 h-4 text-yellow-400" />
                 <AlertDescription className="text-yellow-200">
-                  Some system checks failed. You can still proceed, but some features may not work
-                  properly.
+                  Some system checks failed. You can still proceed, but some
+                  features may not work properly.
                 </AlertDescription>
               </Alert>
             )}

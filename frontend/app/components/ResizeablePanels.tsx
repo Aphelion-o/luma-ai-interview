@@ -8,7 +8,11 @@ interface ResizablePanelsProps {
   testCases: React.ReactNode;
 }
 
-const ResizablePanels: React.FC<ResizablePanelsProps> = ({ cameraFeed, console, testCases }) => {
+const ResizablePanels: React.FC<ResizablePanelsProps> = ({
+  cameraFeed,
+  console,
+  testCases,
+}) => {
   return (
     <PanelGroup direction="vertical">
       <Panel defaultSize={50}>{cameraFeed}</Panel>

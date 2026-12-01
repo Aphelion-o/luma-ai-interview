@@ -3,15 +3,11 @@ Resume Scoring Pipeline with Convex DB Integration and FastAPI Endpoint
 
 This module:
 1. Connects to Convex DB using convex.ConvexClient
-2. Retrieves resume PDFs from Convex storage using resumeId
-3. Parses resumes with OCR fallback for scanned PDFs
-4. Uses Gemini API to extract JSON summary and score resumes against job descriptions
+2. Retrieves resume PDF/DOCX files from Convex storage using resumeId
+3. Parses PDFs (with OCR fallback for scanned PDFs) and DOCX documents
+4. Uses Google GenAI (google-genai) to extract structured JSON summary and score resumes against job descriptions
 5. Updates resumeScore and resumeSummary for a given candidate in the database
-6. Exposes a FastAPI endpoint to trigger the scoring for a single candidate.
-7. Outputs minimal results to terminal, logs details to file
-
-Dependencies:
-pip install convex pdfplumber nltk python-dotenv requests pytesseract pdf2image google-generativeai fastapi uvicorn
+6. Exposes FastAPI endpoints (/health, /score-resume/{candidate_id})
 """
 
 import json
@@ -22,9 +18,10 @@ import time
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
-from typing import Any, Dict, Optional, Tuple
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
-import google.generativeai as genai
+import docx
 import pdfplumber
 import requests
 import uvicorn
@@ -32,6 +29,9 @@ from convex import ConvexClient
 from dotenv import load_dotenv
 from fastapi import BackgroundTasks, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
 
 try:
     import pytesseract
@@ -43,17 +43,26 @@ except ImportError:
     convert_from_bytes = None
     pytesseract = None
 
-# Load environment variables
-load_dotenv(".env.local")
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# Load environment variables from backend/.env.local regardless of working directory
+ENV_PATH = Path(__file__).resolve().parents[1] / ".env.local"
+load_dotenv(ENV_PATH)
+GEMINI_API_KEY = (
+    os.getenv("RESUME_GEMINI_API_KEY")
+    or os.getenv("GEMINI_API_KEY")
+    or os.getenv("GOOGLE_API_KEY")
+)
 CONVEX_URL = os.getenv("CONVEX_URL")
+GEMINI_SCORING_MODEL = os.getenv("GEMINI_SCORING_MODEL", "gemini-2.5-flash-lite")
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if origin.strip()
+]
 
 if not GEMINI_API_KEY:
-    raise ValueError("GEMINI_API_KEY not found in .env.local")
+    raise ValueError(f"GEMINI_API_KEY (or GOOGLE_API_KEY) not found in {ENV_PATH}")
 if not CONVEX_URL:
-    raise ValueError("CONVEX_URL not found in .env.local")
-
-genai.configure(api_key=GEMINI_API_KEY)
+    raise ValueError(f"CONVEX_URL not found in {ENV_PATH}")
 
 # Configure logging
 logging.basicConfig(
@@ -72,7 +81,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],  # frontend origin
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],  # allow POST, GET, etc.
     allow_headers=["*"],  # allow all headers (Authorization, etc.)
@@ -101,12 +110,38 @@ class JobData:
     requirements: str
 
 
+class ExperienceItem(BaseModel):
+    title: str = ""
+    company: str = ""
+    duration: str = ""
+    description: str = ""
+
+
+class EducationItem(BaseModel):
+    degree: str = ""
+    institution: str = ""
+    year: str = ""
+
+
+class ResumeSummarySchema(BaseModel):
+    summary: str = ""
+    skills: List[str] = Field(default_factory=list)
+    experience: List[ExperienceItem] = Field(default_factory=list)
+    education: List[EducationItem] = Field(default_factory=list)
+
+
+class ResumeEvaluationSchema(BaseModel):
+    summary: ResumeSummarySchema
+    score: float = Field(ge=0, le=100)
+    reasoning: str
+
+
 # --- Core Processing Logic ---
 class ResumeProcessorPipeline:
     """Enhanced pipeline for processing and scoring resumes from Convex storage"""
 
     def __init__(self, convex_url: str):
-        """Initialize the pipeline with Convex client and Gemini model"""
+        """Initialize the pipeline with Convex client and Google GenAI client"""
         try:
             self.client = ConvexClient(convex_url)
             logger.info("Successfully connected to Convex")
@@ -115,17 +150,16 @@ class ResumeProcessorPipeline:
             raise
 
         try:
-            self.model = genai.GenerativeModel(
-                model_name="gemini-2.5-flash-lite",
-                generation_config={
-                    "response_mime_type": "application/json",
-                    "temperature": 0.1,
-                    "max_output_tokens": 2048,
-                },
+            self.genai_client = genai.Client(api_key=GEMINI_API_KEY)
+            self.generation_config = types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=ResumeEvaluationSchema,
+                temperature=0.1,
+                max_output_tokens=2048,
             )
-            logger.info("Successfully initialized Gemini model")
+            logger.info("Successfully initialized Google GenAI client (%s)", GEMINI_SCORING_MODEL)
         except Exception as e:
-            logger.error(f"Failed to initialize Gemini model: {e}")
+            logger.error(f"Failed to initialize Google GenAI client: {e}")
             raise
 
     def fetch_candidate_data(
@@ -229,11 +263,28 @@ class ResumeProcessorPipeline:
             logger.error(f"Unexpected error downloading resume {resume_id}: {e}")
             return None
 
-    def extract_text_from_pdf(self, pdf_content: bytes) -> str:
-        """Extract text from PDF with OCR fallback"""
+    def extract_text_from_resume(self, resume_content: bytes) -> str:
+        """Extract text from PDF (with OCR fallback) or DOCX bytes"""
+        if resume_content.startswith(b"PK"):
+            try:
+                document = docx.Document(BytesIO(resume_content))
+                parts = [p.text.strip() for p in document.paragraphs if p.text.strip()]
+                for table in document.tables:
+                    for row in table.rows:
+                        row_text = " | ".join(
+                            cell.text.strip() for cell in row.cells if cell.text.strip()
+                        )
+                        if row_text:
+                            parts.append(row_text)
+                text = "\n".join(parts)
+                if text.strip():
+                    return text.strip()
+            except Exception as e:
+                logger.warning(f"DOCX extraction failed, trying PDF fallback: {e}")
+
         text = ""
         try:
-            with pdfplumber.open(BytesIO(pdf_content)) as pdf:
+            with pdfplumber.open(BytesIO(resume_content)) as pdf:
                 for page in pdf.pages:
                     page_text = page.extract_text()
                     if page_text and page_text.strip():
@@ -246,7 +297,7 @@ class ResumeProcessorPipeline:
 
             if OCR_AVAILABLE:
                 logger.info("Attempting OCR extraction...")
-                images = convert_from_bytes(pdf_content, dpi=200)
+                images = convert_from_bytes(resume_content, dpi=200)
                 ocr_text = ""
                 for image in images:
                     page_text = pytesseract.image_to_string(image, lang="eng")
@@ -257,11 +308,11 @@ class ResumeProcessorPipeline:
                     logger.info("Successfully extracted text using OCR")
                     return ocr_text.strip()
 
-            logger.warning("No text could be extracted from PDF")
+            logger.warning("No text could be extracted from resume")
             return ""
 
         except Exception as e:
-            logger.error(f"PDF text extraction failed: {e}")
+            logger.error(f"Resume text extraction failed: {e}")
             return ""
 
     def score_resume_with_gemini(
@@ -326,37 +377,49 @@ class ResumeProcessorPipeline:
             max_retries = 3
             for attempt in range(max_retries):
                 try:
-                    response = self.model.generate_content(system_prompt)
-                    response_text = response.text.strip()
+                    response = self.genai_client.models.generate_content(
+                        model=GEMINI_SCORING_MODEL,
+                        contents=system_prompt,
+                        config=self.generation_config,
+                    )
 
-                    if response_text.startswith("```json"):
-                        response_text = response_text[7:]
-                    if response_text.endswith("```"):
-                        response_text = response_text[:-3]
-                    response_text = response_text.strip()
-
-                    result = json.loads(response_text)
-
-                    if not all(
-                        key in result for key in ["summary", "score", "reasoning"]
+                    if response.parsed is not None and isinstance(
+                        response.parsed, ResumeEvaluationSchema
                     ):
-                        raise ValueError("Missing required keys in response")
+                        parsed = response.parsed
+                        summary = parsed.summary.model_dump()
+                        score = max(0.0, min(100.0, float(parsed.score)))
+                        reasoning = parsed.reasoning
+                    else:
+                        response_text = (response.text or "").strip()
+                        if not response_text:
+                            raise ValueError("Empty response from Gemini API")
 
-                    summary = result.get("summary", {})
-                    score = float(result.get("score", 0))
-                    reasoning = result.get("reasoning", "No reasoning provided")
+                        if response_text.startswith("```json"):
+                            response_text = response_text[7:]
+                        if response_text.endswith("```"):
+                            response_text = response_text[:-3]
+                        response_text = response_text.strip()
 
-                    default_summary = {
-                        "summary": "",
-                        "skills": [],
-                        "experience": [],
-                        "education": [],
-                    }
-                    for key in default_summary:
-                        if key not in summary:
-                            summary[key] = default_summary[key]
+                        result = json.loads(response_text)
+                        if not all(
+                            key in result for key in ["summary", "score", "reasoning"]
+                        ):
+                            raise ValueError("Missing required keys in response")
 
-                    score = max(0.0, min(100.0, score))
+                        summary = result.get("summary", {})
+                        score = max(0.0, min(100.0, float(result.get("score", 0))))
+                        reasoning = result.get("reasoning", "No reasoning provided")
+
+                        default_summary = {
+                            "summary": "",
+                            "skills": [],
+                            "experience": [],
+                            "education": [],
+                        }
+                        for key in default_summary:
+                            if key not in summary:
+                                summary[key] = default_summary[key]
 
                     logger.info(
                         f"Gemini scoring successful. Score: {score}, Reasoning: {reasoning[:100]}..."
@@ -381,14 +444,32 @@ class ResumeProcessorPipeline:
             }
             return 0.0, default_summary, f"Processing failed: {str(e)}"
 
+    def get_pending_candidates(self) -> List[str]:
+        """Fetch IDs of candidates whose resumes have not been scored yet."""
+        try:
+            pending = self.client.query("resume:getPendingScoring", {})
+            return [item["_id"] for item in (pending or []) if "_id" in item]
+        except Exception as e:
+            logger.error(f"Failed to fetch pending candidates: {e}")
+            return []
+
     def update_candidate_scores(
-        self, candidate_id: str, score: float, summary: Dict[str, Any]
+        self,
+        candidate_id: str,
+        score: float,
+        summary: Dict[str, Any],
+        reasoning: str = "",
     ) -> bool:
         """Update candidate's resumeScore and resumeSummary in Convex"""
         try:
+            payload_summary = {**summary, "reasoning": reasoning} if reasoning else summary
             self.client.mutation(
                 "resume:updateScoreAndSummary",
-                {"id": candidate_id, "score": score, "summary": json.dumps(summary)},
+                {
+                    "id": candidate_id,
+                    "score": score,
+                    "summary": json.dumps(payload_summary),
+                },
             )
             logger.info(
                 f"Successfully updated candidate {candidate_id} with score {score}"
@@ -420,7 +501,7 @@ class ResumeProcessorPipeline:
                     "Failed to download resume.",
                 )
             else:
-                resume_text = self.extract_text_from_pdf(resume_content)
+                resume_text = self.extract_text_from_resume(resume_content)
                 if not resume_text or len(resume_text.strip()) < 50:
                     logger.warning(
                         f"Insufficient text extracted for candidate {candidate_id}"
@@ -440,7 +521,9 @@ class ResumeProcessorPipeline:
                         resume_text, job_data
                     )
 
-            update_success = self.update_candidate_scores(candidate_id, score, summary)
+            update_success = self.update_candidate_scores(
+                candidate_id, score, summary, reasoning
+            )
 
             result = {
                 "candidate_id": candidate_id,
@@ -479,7 +562,12 @@ def score_candidate_background(candidate_id: str):
         )
 
 
-# --- API Endpoint ---
+# --- API Endpoints ---
+@app.get("/health")
+async def health_check():
+    return {"status": "ok"}
+
+
 @app.post("/score-resume/{candidate_id}", status_code=202)
 async def score_candidate_endpoint(
     candidate_id: str, background_tasks: BackgroundTasks

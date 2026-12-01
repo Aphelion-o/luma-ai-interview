@@ -1,7 +1,9 @@
-import * as React from 'react';
-import { type VariantProps, cva } from 'class-variance-authority';
-import { Slot } from '@radix-ui/react-slot';
 import { cn } from '@/lib/utils';
+
+import * as React from 'react';
+
+import { Slot } from '@radix-ui/react-slot';
+import { type VariantProps, cva } from 'class-variance-authority';
 
 const buttonVariants = cva(
   [
@@ -15,7 +17,8 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-button text-button-foreground hover:bg-muted focus:bg-muted',
+        default:
+          'bg-button text-button-foreground hover:bg-muted focus:bg-muted',
         destructive: [
           'bg-destructive text-destructive-foreground',
           'hover:bg-destructive-hover focus:bg-destructive-hover focus-visible:ring-destructive-foreground/20',
@@ -26,9 +29,12 @@ const buttonVariants = cva(
           'hover:bg-accent hover:text-accent-foreground',
           'dark:bg-input/30 dark:border-input dark:hover:bg-input/50',
         ],
-        primary: 'bg-primary text-primary-foreground hover:bg-primary-hover focus:bg-primary-hover',
-        secondary: 'bg-secondary text-secondary-foregroun hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        primary:
+          'bg-primary text-primary-foreground hover:bg-primary-hover focus:bg-primary-hover',
+        secondary:
+          'bg-secondary text-secondary-foregroun hover:bg-secondary/80',
+        ghost:
+          'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {

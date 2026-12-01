@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
-import { AccessToken, type AccessTokenOptions, type VideoGrant } from 'livekit-server-sdk';
+
 import { RoomConfiguration } from '@livekit/protocol';
+import {
+  AccessToken,
+  type AccessTokenOptions,
+  type VideoGrant,
+} from 'livekit-server-sdk';
 
 // NOTE: you are expected to define the following environment variables in `.env.local`:
 const API_KEY = process.env.LIVEKIT_API_KEY;
@@ -37,7 +42,9 @@ export async function POST(req: Request) {
 
     // Generate participant token
     const participantName = candidateName ?? 'Guest';
-    const participantIdentity = candidateId ?? `voice_assistant_user_${Math.floor(Math.random() * 10_000)}`;
+    const participantIdentity =
+      candidateId ??
+      `voice_assistant_user_${Math.floor(Math.random() * 10_000)}`;
     const roomName = `voice_assistant_room_${Math.floor(Math.random() * 10_000)}`;
 
     const userInfo: AccessTokenOptions = {

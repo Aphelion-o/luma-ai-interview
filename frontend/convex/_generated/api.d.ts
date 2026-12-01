@@ -8,31 +8,46 @@
  * @module
  */
 
+import type * as candidate from "../candidate.js";
+import type * as resume from "../resume.js";
+import type * as seed from "../seed.js";
+
 import type {
   ApiFromModules,
   FilterApi,
   FunctionReference,
 } from "convex/server";
-import type * as candidate from "../candidate.js";
-import type * as resume from "../resume.js";
+
+declare const fullApi: ApiFromModules<{
+  candidate: typeof candidate;
+  resume: typeof resume;
+  seed: typeof seed;
+}>;
 
 /**
- * A utility for referencing Convex functions in your app's API.
+ * A utility for referencing Convex functions in your app's public API.
  *
  * Usage:
  * ```js
  * const myFunctionReference = api.myModule.myFunction;
  * ```
  */
-declare const fullApi: ApiFromModules<{
-  candidate: typeof candidate;
-  resume: typeof resume;
-}>;
 export declare const api: FilterApi<
   typeof fullApi,
   FunctionReference<any, "public">
 >;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
 export declare const internal: FilterApi<
   typeof fullApi,
   FunctionReference<any, "internal">
 >;
+
+export declare const components: {};

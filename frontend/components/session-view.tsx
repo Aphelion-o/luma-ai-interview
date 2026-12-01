@@ -1,14 +1,5 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import {
-  type AgentState,
-  type ReceivedChatMessage,
-  useRoomContext,
-  useTranscriptions,
-  useVoiceAssistant,
-} from '@livekit/components-react';
 import { toastAlert } from '@/components/alert-toast';
 import { AgentControlBar } from '@/components/livekit/agent-control-bar/agent-control-bar';
 import { ChatEntry } from '@/components/livekit/chat/chat-entry';
@@ -19,8 +10,23 @@ import { useDebugMode } from '@/hooks/useDebug';
 import type { AppConfig } from '@/lib/types';
 import { cn } from '@/lib/utils';
 
+import React, { useEffect, useState } from 'react';
+
+import {
+  type AgentState,
+  type ReceivedChatMessage,
+  useRoomContext,
+  useTranscriptions,
+  useVoiceAssistant,
+} from '@livekit/components-react';
+import { AnimatePresence, motion } from 'motion/react';
+
 function isAgentAvailable(agentState: AgentState) {
-  return agentState == 'listening' || agentState == 'thinking' || agentState == 'speaking';
+  return (
+    agentState == 'listening' ||
+    agentState == 'thinking' ||
+    agentState == 'speaking'
+  );
 }
 
 interface SessionViewProps {
@@ -42,7 +48,7 @@ export const SessionView = ({
   const room = useRoomContext();
 
   useDebugMode({
-    enabled: process.env.NODE_END !== 'production',
+    enabled: process.env.NODE_ENV !== 'production',
   });
 
   async function handleSendMessage(message: string) {
@@ -83,7 +89,8 @@ export const SessionView = ({
     }
   }, [agentState, sessionStarted, room]);
 
-  const { supportsChatInput, supportsVideoInput, supportsScreenShare } = appConfig;
+  const { supportsChatInput, supportsVideoInput, supportsScreenShare } =
+    appConfig;
   const capabilities = {
     supportsChatInput,
     supportsVideoInput,
@@ -104,10 +111,14 @@ export const SessionView = ({
       <ChatMessageView
         className={cn(
           'mx-auto min-h-svh w-full max-w-2xl px-3 pt-32 pb-40 transition-[opacity,translate] duration-300 ease-out md:px-0 md:pt-36 md:pb-48',
-          chatOpen ? 'translate-y-0 opacity-100 delay-200' : 'translate-y-20 opacity-0'
+          chatOpen
+            ? 'translate-y-0 opacity-100 delay-200'
+            : 'translate-y-20 opacity-0'
         )}
       >
-        {transcription.length > 0 && <div>{transcription[transcription.length - 1].text}</div>}
+        {transcription.length > 0 && (
+          <div>{transcription[transcription.length - 1].text}</div>
+        )}
 
         <div className="space-y-3 whitespace-pre-wrap">
           <AnimatePresence>
@@ -141,7 +152,11 @@ export const SessionView = ({
             opacity: sessionStarted ? 1 : 0,
             translateY: sessionStarted ? '0%' : '100%',
           }}
-          transition={{ duration: 0.3, delay: sessionStarted ? 0.5 : 0, ease: 'easeOut' }}
+          transition={{
+            duration: 0.3,
+            delay: sessionStarted ? 0.5 : 0,
+            ease: 'easeOut',
+          }}
         >
           <div className="relative z-10 mx-auto w-full max-w-2xl">
             {appConfig.isPreConnectBufferEnabled && (
@@ -158,7 +173,9 @@ export const SessionView = ({
                 aria-hidden={messages.length > 0}
                 className={cn(
                   'absolute inset-x-0 -top-12 text-center',
-                  sessionStarted && messages.length === 0 && 'pointer-events-none'
+                  sessionStarted &&
+                    messages.length === 0 &&
+                    'pointer-events-none'
                 )}
               >
                 <p className="animate-text-shimmer inline-block !bg-clip-text text-sm font-semibold text-transparent">

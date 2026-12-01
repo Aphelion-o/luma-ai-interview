@@ -1,1 +1,11 @@
 misc
+node_modules/
+.env.local
+.venv/
+.npm-cache/
+.tokensave/
+.claude/
+.codex/
+*.log
+videos/**/.cache/
+videos/**/.thumbnails/

@@ -1,4 +1,3 @@
-import { PlusIcon } from '@phosphor-icons/react/dist/ssr';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,9 +8,19 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Toggle } from '@/components/ui/toggle';
+
+import { PlusIcon } from '@phosphor-icons/react/dist/ssr';
+
 import { Container } from '../Container';
 
-const buttonVariants = ['default', 'secondary', 'outline', 'ghost', 'link', 'destructive'] as const;
+const buttonVariants = [
+  'default',
+  'secondary',
+  'outline',
+  'ghost',
+  'link',
+  'destructive',
+] as const;
 const toggleVariants = ['default', 'outline'] as const;
 const alertVariants = ['default', 'destructive'] as const;
 
@@ -22,9 +31,11 @@ export default function Base() {
       <Container>
         <h3 className="text-muted-foreground text-sm">A button component.</h3>
         <div className="space-y-2">
-          {buttonVariants.map((variant) => (
+          {buttonVariants.map(variant => (
             <div key={variant}>
-              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">{variant}</h4>
+              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">
+                {variant}
+              </h4>
               <div className="grid w-full grid-cols-4 gap-2">
                 <div>
                   <Button variant={variant} size="sm">
@@ -54,9 +65,11 @@ export default function Base() {
       <Container>
         <h3 className="text-muted-foreground text-sm">A toggle component.</h3>
         <div className="space-y-2">
-          {toggleVariants.map((variant) => (
+          {toggleVariants.map(variant => (
             <div key={variant}>
-              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">{variant}</h4>
+              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">
+                {variant}
+              </h4>
               <div className="grid w-full grid-cols-3 gap-2">
                 <div>
                   <Toggle key={variant} variant={variant} size="sm">
@@ -83,12 +96,16 @@ export default function Base() {
       <Container>
         <h3 className="text-muted-foreground text-sm">An alert component.</h3>
         <div className="space-y-6">
-          {alertVariants.map((variant) => (
+          {alertVariants.map(variant => (
             <div key={variant}>
-              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">{variant}</h4>
+              <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">
+                {variant}
+              </h4>
               <Alert key={variant} variant={variant}>
                 <AlertTitle>Alert {variant} title</AlertTitle>
-                <AlertDescription>This is a {variant} alert description.</AlertDescription>
+                <AlertDescription>
+                  This is a {variant} alert description.
+                </AlertDescription>
               </Alert>
             </div>
           ))}
@@ -100,7 +117,9 @@ export default function Base() {
         <h3 className="text-muted-foreground text-sm">A select component.</h3>
         <div className="grid w-full grid-cols-2 gap-2">
           <div>
-            <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">Size default</h4>
+            <h4 className="text-muted-foreground mb-2 font-mono text-xs uppercase">
+              Size default
+            </h4>
             <Select>
               <SelectTrigger>
                 <SelectValue placeholder="Select a track" />
@@ -113,7 +132,9 @@ export default function Base() {
             </Select>
           </div>
           <div>
-            <h3 className="text-muted-foreground mb-2 font-mono text-xs uppercase">Size sm</h3>
+            <h3 className="text-muted-foreground mb-2 font-mono text-xs uppercase">
+              Size sm
+            </h3>
             <Select>
               <SelectTrigger size="sm">
                 <SelectValue placeholder="Select a track" />

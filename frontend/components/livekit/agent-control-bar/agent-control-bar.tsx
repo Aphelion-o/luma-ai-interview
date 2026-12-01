@@ -1,23 +1,37 @@
 'use client';
 
-import * as React from 'react';
-import { useCallback } from 'react';
-import { Track } from 'livekit-client';
-import { BarVisualizer, useRemoteParticipants } from '@livekit/components-react';
-import { ChatTextIcon, PhoneDisconnectIcon } from '@phosphor-icons/react/dist/ssr';
 import { ChatInput } from '@/components/livekit/chat/chat-input';
 import { Button } from '@/components/ui/button';
 import { Toggle } from '@/components/ui/toggle';
 import { AppConfig } from '@/lib/types';
 import { cn } from '@/lib/utils';
+
+import * as React from 'react';
+import { useCallback } from 'react';
+
+import {
+  BarVisualizer,
+  useRemoteParticipants,
+} from '@livekit/components-react';
+import {
+  ChatTextIcon,
+  PhoneDisconnectIcon,
+} from '@phosphor-icons/react/dist/ssr';
+import { Track } from 'livekit-client';
+
 import { DeviceSelect } from '../device-select';
 import { TrackToggle } from '../track-toggle';
-import { UseAgentControlBarProps, useAgentControlBar } from './hooks/use-agent-control-bar';
+import {
+  UseAgentControlBarProps,
+  useAgentControlBar,
+} from './hooks/use-agent-control-bar';
 
 export interface AgentControlBarProps
-  extends React.HTMLAttributes<HTMLDivElement>,
-    UseAgentControlBarProps {
-  capabilities: Pick<AppConfig, 'supportsChatInput' | 'supportsVideoInput' | 'supportsScreenShare'>;
+  extends React.HTMLAttributes<HTMLDivElement>, UseAgentControlBarProps {
+  capabilities: Pick<
+    AppConfig,
+    'supportsChatInput' | 'supportsVideoInput' | 'supportsScreenShare'
+  >;
   onChatOpenChange?: (open: boolean) => void;
   onSendMessage?: (message: string) => Promise<void>;
   onDisconnect?: () => void;
@@ -42,7 +56,7 @@ export function AgentControlBar({
   const [chatOpen, setChatOpen] = React.useState(false);
   const [isSendingMessage, setIsSendingMessage] = React.useState(false);
 
-  const isAgentAvailable = participants.some((p) => p.isAgent);
+  const isAgentAvailable = participants.some(p => p.isAgent);
   const isInputDisabled = !chatOpen || !isAgentAvailable || isSendingMessage;
 
   const [isDisconnecting, setIsDisconnecting] = React.useState(false);
@@ -112,7 +126,11 @@ export function AgentControlBar({
           )}
         >
           <div className="flex h-8 w-full">
-            <ChatInput onSend={handleSendMessage} disabled={isInputDisabled} className="w-full" />
+            <ChatInput
+              onSend={handleSendMessage}
+              disabled={isInputDisabled}
+              className="w-full"
+            />
           </div>
           <hr className="border-bg2 my-3" />
         </div>

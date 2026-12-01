@@ -162,7 +162,7 @@ You'll need multiple terminals open simultaneously.
     * Activate the virtual environment: `source .venv/bin/activate` (or equivalent for your OS)
     * Start the LiveKit agent:
         ```bash
-        python src/agent.py
+        python src/agent.py dev
         ```
 
 4.  **Run Frontend Development Server:**

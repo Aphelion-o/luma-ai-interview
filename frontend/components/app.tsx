@@ -1,17 +1,23 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { Room, RoomEvent } from 'livekit-client';
-import { motion } from 'motion/react';
-import { RoomAudioRenderer, RoomContext, StartAudio } from '@livekit/components-react';
 import { toastAlert } from '@/components/alert-toast';
 import { SessionView } from '@/components/session-view';
-import { Toaster } from '@/components/ui/sonner';
 import { Welcome } from '@/components/welcome';
 import { Id } from '@/convex/_generated/dataModel';
 import useConnectionDetails from '@/hooks/useConnectionDetails';
 import type { AppConfig } from '@/lib/types';
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { useRouter } from 'next/navigation';
+
+import {
+  RoomAudioRenderer,
+  RoomContext,
+  StartAudio,
+} from '@livekit/components-react';
+import { Room, RoomEvent } from 'livekit-client';
+import { motion } from 'motion/react';
 
 const MotionWelcome = motion.create(Welcome);
 const MotionSessionView = motion.create(SessionView);
@@ -25,7 +31,7 @@ export function App({ appConfig, candidateId }: AppProps) {
   const router = useRouter();
   const room = useMemo(() => new Room(), []);
   const [sessionStarted, setSessionStarted] = useState(false);
-  const { refreshConnectionDetails, existingOrRefreshConnectionDetails } = useConnectionDetails(
+  const { existingOrRefreshConnectionDetails } = useConnectionDetails(
     appConfig,
     candidateId
   );
@@ -55,10 +61,13 @@ export function App({ appConfig, candidateId }: AppProps) {
         room.localParticipant.setMicrophoneEnabled(true, undefined, {
           preConnectBuffer: appConfig.isPreConnectBufferEnabled,
         }),
-        existingOrRefreshConnectionDetails().then((connectionDetails) =>
-          room.connect(connectionDetails.serverUrl, connectionDetails.participantToken)
+        existingOrRefreshConnectionDetails().then(connectionDetails =>
+          room.connect(
+            connectionDetails.serverUrl,
+            connectionDetails.participantToken
+          )
         ),
-      ]).catch((error) => {
+      ]).catch(error => {
         if (aborted) {
           // Once the effect has cleaned up after itself, drop any errors
           //
@@ -96,7 +105,11 @@ export function App({ appConfig, candidateId }: AppProps) {
         disabled={sessionStarted}
         initial={{ opacity: 1 }}
         animate={{ opacity: sessionStarted ? 0 : 1 }}
-        transition={{ duration: 0.5, ease: 'linear', delay: sessionStarted ? 0 : 0.5 }}
+        transition={{
+          duration: 0.5,
+          ease: 'linear',
+          delay: sessionStarted ? 0 : 0.5,
+        }}
       />
 
       <RoomContext.Provider value={room}>
@@ -117,8 +130,6 @@ export function App({ appConfig, candidateId }: AppProps) {
           }}
         />
       </RoomContext.Provider>
-
-      <Toaster />
     </main>
   );
 }

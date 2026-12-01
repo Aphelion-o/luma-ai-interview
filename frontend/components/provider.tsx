@@ -1,11 +1,13 @@
 'use client';
 
-import React from 'react';
-import { Room } from 'livekit-client';
-import { RoomContext } from '@livekit/components-react';
 import { toastAlert } from '@/components/alert-toast';
 import useConnectionDetails from '@/hooks/useConnectionDetails';
 import { AppConfig } from '@/lib/types';
+
+import React from 'react';
+
+import { RoomContext } from '@livekit/components-react';
+import { Room } from 'livekit-client';
 
 export function Provider({
   appConfig,
@@ -23,8 +25,11 @@ export function Provider({
         room.localParticipant.setMicrophoneEnabled(true, undefined, {
           preConnectBuffer: true,
         }),
-        room.connect(connectionDetails.serverUrl, connectionDetails.participantToken),
-      ]).catch((error) => {
+        room.connect(
+          connectionDetails.serverUrl,
+          connectionDetails.participantToken
+        ),
+      ]).catch(error => {
         toastAlert({
           title: 'There was an error connecting to the agent',
           description: `${error.name}: ${error.message}`,

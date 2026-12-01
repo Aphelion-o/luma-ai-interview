@@ -1,14 +1,38 @@
 import { v } from 'convex/values';
+
 import { mutation, query } from './_generated/server';
 
 export const getJobs = query({
-  handler: async (ctx) => {
+  handler: async ctx => {
     return await ctx.db.query('jobs').collect();
   },
 });
 
+export const createJob = mutation({
+  args: {
+    title: v.string(),
+    description: v.string(),
+    requirements: v.string(),
+  },
+  handler: async (ctx, args) => {
+    const title = args.title.trim();
+    const description = args.description.trim();
+    const requirements = args.requirements.trim();
+
+    if (!title || !description || !requirements) {
+      throw new Error('Job title, description, and requirements are required.');
+    }
+
+    return await ctx.db.insert('jobs', {
+      title,
+      description,
+      requirements,
+    });
+  },
+});
+
 export const generateUploadUrl = mutation({
-  handler: async (ctx) => {
+  handler: async ctx => {
     return await ctx.storage.generateUploadUrl();
   },
 });
@@ -22,7 +46,7 @@ export const get = query({
 });
 
 export const getCandidates = query({
-  handler: async (ctx) => {
+  handler: async ctx => {
     return await ctx.db.query('candidates').order('desc').collect();
   },
 });
@@ -31,7 +55,7 @@ export const updateScoreAndSummary = mutation({
   args: {
     id: v.id('candidates'),
     score: v.number(),
-    summary: v.any(),
+    summary: v.string(),
   },
   handler: async (ctx, { id, score, summary }) => {
     await ctx.db.patch(id, {
@@ -42,10 +66,10 @@ export const updateScoreAndSummary = mutation({
 });
 
 export const getPendingScoring = query({
-  handler: async (ctx) => {
+  handler: async ctx => {
     return await ctx.db
       .query('candidates')
-      .filter((q) => q.eq(q.field('resumeScore'), undefined))
+      .filter(q => q.eq(q.field('resumeScore'), undefined))
       .collect();
   },
 });

@@ -1,8 +1,7 @@
 'use client';
 
-import React from 'react';
-import { useQuery } from 'convex/react';
-import { api } from '@/convex/_generated/api';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -19,9 +18,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
+import { api } from '@/convex/_generated/api';
 import { Doc } from '@/convex/_generated/dataModel';
+
+import React from 'react';
+
+import { useQuery } from 'convex/react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -33,7 +35,11 @@ interface InterviewSummary {
   completedAt: number;
 }
 
-const CandidateResultCard = ({ candidate }: { candidate: Doc<'candidates'> }) => {
+const CandidateResultCard = ({
+  candidate,
+}: {
+  candidate: Doc<'candidates'>;
+}) => {
   const hasSummary = candidate.interviewSummary !== undefined;
   let summaryData: InterviewSummary | null = null;
 
@@ -69,9 +75,12 @@ const CandidateResultCard = ({ candidate }: { candidate: Doc<'candidates'> }) =>
           {summaryData && (
             <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
               <DialogHeader>
-                <DialogTitle>Interview Summary for {candidate.name}</DialogTitle>
+                <DialogTitle>
+                  Interview Summary for {candidate.name}
+                </DialogTitle>
                 <DialogDescription>
-                  Completed on: {new Date(summaryData.completedAt).toLocaleString()}
+                  Completed on:{' '}
+                  {new Date(summaryData.completedAt).toLocaleString()}
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
@@ -86,12 +95,20 @@ const CandidateResultCard = ({ candidate }: { candidate: Doc<'candidates'> }) =>
                 <div>
                   <h4 className="font-semibold">Transcript</h4>
                   <div className="h-64 overflow-y-auto rounded-md border bg-muted p-2 text-sm">
-                    <pre className="whitespace-pre-wrap font-sans">{summaryData.transcript}</pre>
+                    <pre className="whitespace-pre-wrap font-sans">
+                      {summaryData.transcript}
+                    </pre>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-4 text-sm">
-                    <div><span className="font-semibold">Duration:</span> {summaryData.duration.toFixed(2)} mins</div>
-                    <div><span className="font-semibold">Exchanges:</span> {summaryData.totalExchanges}</div>
+                  <div>
+                    <span className="font-semibold">Duration:</span>{' '}
+                    {summaryData.duration.toFixed(2)} mins
+                  </div>
+                  <div>
+                    <span className="font-semibold">Exchanges:</span>{' '}
+                    {summaryData.totalExchanges}
+                  </div>
                 </div>
               </div>
             </DialogContent>
@@ -121,7 +138,9 @@ const ResultsPage = () => {
       <div className="flex min-h-screen items-center justify-center">
         <div className="text-center">
           <h2 className="text-2xl font-semibold">No Candidates Found</h2>
-          <p className="text-muted-foreground">No candidate data available at the moment.</p>
+          <p className="text-muted-foreground">
+            No candidate data available at the moment.
+          </p>
         </div>
       </div>
     );
@@ -131,11 +150,13 @@ const ResultsPage = () => {
     <div className="container mx-auto py-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold">Candidate Results</h1>
-        <p className="text-muted-foreground">Real-time candidate interview results and summaries</p>
+        <p className="text-muted-foreground">
+          Real-time candidate interview results and summaries
+        </p>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-        {candidates.map((candidate) => (
+        {candidates.map(candidate => (
           <CandidateResultCard key={candidate._id} candidate={candidate} />
         ))}
       </div>

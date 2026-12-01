@@ -1,8 +1,11 @@
 import * as React from 'react';
-import { LogLevel, setLogLevel } from 'livekit-client';
-import { useRoomContext } from '@livekit/components-react';
 
-export const useDebugMode = (options: { logLevel?: LogLevel; enabled?: boolean } = {}) => {
+import { useRoomContext } from '@livekit/components-react';
+import { LogLevel, setLogLevel } from 'livekit-client';
+
+export const useDebugMode = (
+  options: { logLevel?: LogLevel; enabled?: boolean } = {}
+) => {
   const room = useRoomContext();
   const logLevel = options.logLevel ?? 'debug';
   const enabled = options.enabled ?? true;
@@ -15,11 +18,11 @@ export const useDebugMode = (options: { logLevel?: LogLevel; enabled?: boolean }
 
     setLogLevel(logLevel ?? 'debug');
 
-    // @ts-expect-error
+    // @ts-expect-error LiveKit debug handle attached to window
     window.__lk_room = room;
 
     return () => {
-      // @ts-expect-error
+      // @ts-expect-error LiveKit debug handle cleared on unmount
       window.__lk_room = undefined;
       setLogLevel('silent');
     };

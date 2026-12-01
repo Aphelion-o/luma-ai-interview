@@ -1,13 +1,14 @@
 // convex/candidates.ts
-import { query } from "./_generated/server";
-import { v } from "convex/values";
+import { v } from 'convex/values';
+
+import { query } from './_generated/server';
 
 export const getAll = query({
   args: {},
-  handler: async (ctx) => {
+  handler: async ctx => {
     // Fetch all candidates from the database
-    const candidates = await ctx.db.query("candidates").collect();
-    
+    const candidates = await ctx.db.query('candidates').collect();
+
     return candidates.map(candidate => ({
       _id: candidate._id,
       name: candidate.name,
@@ -23,7 +24,7 @@ export const getAll = query({
 });
 
 export const getById = query({
-  args: { candidateId: v.id("candidates") },
+  args: { candidateId: v.id('candidates') },
   handler: async (ctx, args) => {
     const candidate = await ctx.db.get(args.candidateId);
     return candidate;
@@ -31,13 +32,13 @@ export const getById = query({
 });
 
 export const getByJobId = query({
-  args: { jobId: v.id("jobs") },
+  args: { jobId: v.id('jobs') },
   handler: async (ctx, args) => {
     const candidates = await ctx.db
-      .query("candidates")
-      .filter((q) => q.eq(q.field("jobId"), args.jobId))
+      .query('candidates')
+      .filter(q => q.eq(q.field('jobId'), args.jobId))
       .collect();
-    
+
     return candidates.map(candidate => ({
       _id: candidate._id,
       name: candidate.name,
