@@ -27,12 +27,38 @@ const BLAZE_FACE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
 
 const SUSTAINED_VIOLATION_MS = 1500;
+
+type LiveStatus =
+  | 'OK'
+  | 'LOADING'
+  | 'LOOKING_AWAY'
+  | 'NO_FACE_DETECTED'
+  | 'MULTIPLE_FACES';
+
+const LIVE_STATUS_STYLE: Record<LiveStatus, { label: string; className: string }> = {
+  OK: { label: 'Face detected', className: 'bg-emerald-500/90 text-white' },
+  LOADING: { label: 'Starting camera…', className: 'bg-slate-700/90 text-slate-100' },
+  LOOKING_AWAY: { label: 'Looking away', className: 'bg-amber-500/90 text-black' },
+  NO_FACE_DETECTED: { label: 'No face detected', className: 'bg-red-600/90 text-white' },
+  MULTIPLE_FACES: { label: 'Multiple faces', className: 'bg-red-600/90 text-white' },
+};
+
+function LiveStatusChip({ status }: { status: LiveStatus }) {
+  const { label, className } = LIVE_STATUS_STYLE[status];
+  return (
+    <div
+      className={`absolute top-2 left-2 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium shadow ${className}`}
+    >
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {label}
+    </div>
+  );
+}
 const WARNING_COOLDOWN_MS = 5000;
 
 const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
   ({ onCheatingDetected, isActive = true }, ref) => {
     const videoRef = useRef<HTMLVideoElement>(null);
-    const canvasRef = useRef<HTMLCanvasElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const animationFrameRef = useRef<number | null>(null);
     const detectorRef = useRef<FaceDetector | null>(null);
@@ -44,6 +70,13 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
 
     const [faceDetector, setFaceDetector] = useState<FaceDetector | null>(null);
     const [isCameraInitialized, setIsCameraInitialized] = useState(false);
+    const [liveStatus, setLiveStatus] = useState<LiveStatus>('OK');
+    const liveStatusRef = useRef<LiveStatus>('OK');
+    const updateLiveStatus = useCallback((next: LiveStatus) => {
+      if (liveStatusRef.current === next) return;
+      liveStatusRef.current = next;
+      setLiveStatus(next);
+    }, []);
 
     useEffect(() => {
       onCheatingDetectedRef.current = onCheatingDetected;
@@ -64,18 +97,6 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
         animationFrameRef.current = null;
-      }
-
-      if (canvasRef.current) {
-        const ctx = canvasRef.current.getContext('2d');
-        if (ctx) {
-          ctx.clearRect(
-            0,
-            0,
-            canvasRef.current.width,
-            canvasRef.current.height
-          );
-        }
       }
 
       pendingViolationRef.current = null;
@@ -195,7 +216,6 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
         if (
           faceDetector &&
           videoRef.current &&
-          canvasRef.current &&
           isCameraInitialized &&
           isActive
         ) {
@@ -206,22 +226,15 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
             return;
           }
 
-          const canvas = canvasRef.current;
-          const ctx = canvas.getContext('2d');
-
-          if (ctx) {
-            canvas.width = video.videoWidth;
-            canvas.height = video.videoHeight;
-
+          {
             const now = performance.now();
             const detections = faceDetector.detectForVideo(
               video,
               now
             ).detections;
 
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            let violationType: string | null = null;
+            let violationType: Exclude<LiveStatus, 'OK' | 'LOADING'> | null =
+              null;
             if (detections.length > 1) {
               violationType = 'MULTIPLE_FACES';
             } else if (detections.length === 0) {
@@ -248,18 +261,7 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
             }
 
             emitIfSustained(violationType, now);
-
-            detections.forEach(detection => {
-              if (!detection.boundingBox) return;
-              ctx.strokeStyle = '#FF0000';
-              ctx.lineWidth = 2;
-              ctx.strokeRect(
-                detection.boundingBox.originX,
-                detection.boundingBox.originY,
-                detection.boundingBox.width,
-                detection.boundingBox.height
-              );
-            });
+            updateLiveStatus(violationType ?? 'OK');
           }
         }
 
@@ -278,7 +280,7 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
           animationFrameRef.current = null;
         }
       };
-    }, [faceDetector, isCameraInitialized, isActive]);
+    }, [faceDetector, isCameraInitialized, isActive, updateLiveStatus]);
 
     if (!isActive) {
       return null;
@@ -292,10 +294,7 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
           playsInline
           className="w-full h-full object-cover"
         />
-        <canvas
-          ref={canvasRef}
-          className="absolute top-0 left-0 w-full h-full"
-        />
+        <LiveStatusChip status={isCameraInitialized ? liveStatus : 'LOADING'} />
       </div>
     );
   }

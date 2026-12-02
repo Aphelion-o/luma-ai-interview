@@ -144,11 +144,39 @@ interface TestCaseItem {
   status: 'pending' | 'passed' | 'failed';
 }
 
+type Severity = 'flag' | 'violation';
+
 interface AntiCheatEvent {
   type: string;
   timestamp: number;
   details?: string;
+  severity: Severity;
 }
+
+const EVENT_LABELS: Record<string, string> = {
+  MULTIPLE_FACES: 'Multiple faces',
+  NO_FACE_DETECTED: 'No face detected',
+  LOOKING_AWAY: 'Looking away',
+  CAMERA_ACCESS_DENIED: 'Camera access denied',
+  TAB_SWITCH: 'Tab switch',
+  WINDOW_BLUR: 'Left window',
+  FULLSCREEN_EXIT: 'Exited fullscreen',
+  PASTE_BLOCKED: 'Paste blocked',
+  COPY_BLOCKED: 'Copy blocked',
+  DROP_BLOCKED: 'Drag-drop blocked',
+  MAX_WARNINGS_EXCEEDED: 'Max violations',
+};
+
+const eventLabel = (e: AntiCheatEvent) =>
+  EVENT_LABELS[e.type === 'CAMERA_VIOLATION' ? (e.details ?? '') : e.type] ??
+  e.type;
+
+const formatElapsed = (ms: number) => {
+  const total = Math.max(0, Math.round(ms / 1000));
+  return `${Math.floor(total / 60)
+    .toString()
+    .padStart(2, '0')}:${(total % 60).toString().padStart(2, '0')}`;
+};
 
 const TIME_LIMIT = 30 * 60;
 const MAX_WARNINGS = 5;
@@ -181,6 +209,8 @@ const CodingAssessmentPage: React.FC = () => {
   const [isLocked, setIsLocked] = useState<boolean>(false);
   const [assessmentStartTime] = useState<number>(() => Date.now());
   const [warningCount, setWarningCount] = useState<number>(0);
+  const [flagCount, setFlagCount] = useState<number>(0);
+  const [recentEvents, setRecentEvents] = useState<AntiCheatEvent[]>([]);
 
   const [testCases, setTestCases] = useState<TestCaseItem[]>([
     {
@@ -255,60 +285,87 @@ const CodingAssessmentPage: React.FC = () => {
     [candidateId, assessmentStartTime, addCodingReport, router]
   );
 
-  const logAntiCheatEvent = useCallback((type: string, details?: string) => {
-    latestStateRef.current.antiCheatEvents = [
-      ...latestStateRef.current.antiCheatEvents,
-      { type, timestamp: Date.now(), details },
-    ];
-  }, []);
+  const logAntiCheatEvent = useCallback(
+    (type: string, severity: Severity, details?: string) => {
+      const event: AntiCheatEvent = {
+        type,
+        timestamp: Date.now(),
+        details,
+        severity,
+      };
+      latestStateRef.current.antiCheatEvents = [
+        ...latestStateRef.current.antiCheatEvents,
+        event,
+      ];
+      setRecentEvents(prev => [event, ...prev].slice(0, 6));
+    },
+    []
+  );
 
-  const showWarning = useCallback(
-    (message: string, isTerminating: boolean = false) => {
+  // Flags are logged for the recruiter but never end the test (glances, focus loss, paste attempts).
+  const raiseFlag = useCallback(
+    (type: string, message: string, details?: string) => {
       if (latestStateRef.current.isLocked) return;
+      logAntiCheatEvent(type, 'flag', details);
+      setFlagCount(prev => prev + 1);
+      toast.warning(message);
+    },
+    [logAntiCheatEvent]
+  );
 
-      toast.error(message);
+  // Violations count toward termination (multiple people, no face, tab switch, fullscreen exit).
+  const raiseViolation = useCallback(
+    (type: string, message: string, details?: string) => {
+      if (latestStateRef.current.isLocked) return;
+      logAntiCheatEvent(type, 'violation', details);
 
-      setWarningCount(prev => {
-        const newCount = prev + 1;
-        latestStateRef.current.warningCount = newCount;
-        if (newCount >= MAX_WARNINGS && isTerminating) {
-          logAntiCheatEvent(
-            'MAX_WARNINGS_EXCEEDED',
-            `Warning count: ${newCount}`
-          );
-          void endAssessment('VIOLATIONS', newCount);
-        }
-        return newCount;
-      });
+      const newCount = latestStateRef.current.warningCount + 1;
+      latestStateRef.current.warningCount = newCount;
+      setWarningCount(newCount);
+      toast.error(`${message} (Violation ${newCount}/${MAX_WARNINGS})`);
+
+      if (newCount >= MAX_WARNINGS) {
+        logAntiCheatEvent(
+          'MAX_WARNINGS_EXCEEDED',
+          'violation',
+          `Violation count: ${newCount}`
+        );
+        void endAssessment('VIOLATIONS', newCount);
+      }
     },
     [endAssessment, logAntiCheatEvent]
   );
 
   const handleCheatingDetected = useCallback(
     (event: string) => {
-      logAntiCheatEvent('CAMERA_VIOLATION', event);
       switch (event) {
         case 'MULTIPLE_FACES':
-          showWarning(
+          raiseViolation(
+            'CAMERA_VIOLATION',
             'Multiple faces detected. Please ensure you are alone.',
-            true
+            event
           );
           break;
         case 'NO_FACE_DETECTED':
-          showWarning(
+          raiseViolation(
+            'CAMERA_VIOLATION',
             'No face detected. Please stay in front of the camera.',
-            true
+            event
           );
           break;
         case 'LOOKING_AWAY':
-          showWarning('Please look at the screen.', true);
+          raiseFlag('CAMERA_VIOLATION', 'Please look at the screen.', event);
           break;
         case 'CAMERA_ACCESS_DENIED':
-          showWarning('Camera access is required for proctoring.', false);
+          raiseFlag(
+            'CAMERA_VIOLATION',
+            'Camera access is required for proctoring.',
+            event
+          );
           break;
       }
     },
-    [logAntiCheatEvent, showWarning]
+    [raiseFlag, raiseViolation]
   );
 
   useEffect(() => {
@@ -325,18 +382,75 @@ const CodingAssessmentPage: React.FC = () => {
     return () => clearInterval(interval);
   }, [isLocked, endAssessment]);
 
+  // Set while our own window.confirm() is open, since native dialogs blur the window.
+  const suppressFocusLossRef = useRef(false);
+
   useEffect(() => {
     if (isLocked) return;
-    const handleVisibilityChange = () => {
-      if (document.hidden) {
-        logAntiCheatEvent('TAB_SWITCH');
-        showWarning('Tab switching is not allowed.', true);
+    // A tab switch fires both `blur` and `visibilitychange`; only warn once per departure.
+    let isAway = false;
+    const handleLeave = (type: 'TAB_SWITCH' | 'WINDOW_BLUR') => {
+      if (isAway || suppressFocusLossRef.current) return;
+      isAway = true;
+      if (type === 'TAB_SWITCH') {
+        raiseViolation(type, 'Tab switching is not allowed.');
+      } else {
+        raiseFlag(type, 'Please keep focus on the assessment window.');
       }
     };
+    const handleVisibilityChange = () => {
+      if (document.hidden) handleLeave('TAB_SWITCH');
+      else isAway = false;
+    };
+    const handleBlur = () => handleLeave('WINDOW_BLUR');
+    const handleFocus = () => {
+      isAway = false;
+    };
+    const handleFullscreenChange = () => {
+      if (!document.fullscreenElement) {
+        raiseViolation('FULLSCREEN_EXIT', 'Please stay in fullscreen mode.');
+      }
+    };
+
+    // Block clipboard and drag-drop everywhere. Capture phase runs before Monaco's own handlers.
+    const blockClipboard = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.type === 'paste') {
+        const text = (e as ClipboardEvent).clipboardData?.getData('text') ?? '';
+        raiseFlag(
+          'PASTE_BLOCKED',
+          'Pasting is disabled during the assessment.',
+          `${text.length} chars`
+        );
+      } else if (e.type === 'drop') {
+        raiseFlag('DROP_BLOCKED', 'Drag and drop is disabled.');
+      } else {
+        raiseFlag('COPY_BLOCKED', 'Copying is disabled during the assessment.');
+      }
+    };
+    const preventDragOver = (e: Event) => e.preventDefault();
+    const clipboardEvents = ['paste', 'copy', 'cut', 'drop'] as const;
+    clipboardEvents.forEach(t =>
+      document.addEventListener(t, blockClipboard, true)
+    );
+    document.addEventListener('dragover', preventDragOver, true);
+
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    return () =>
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('fullscreenchange', handleFullscreenChange);
+    return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-  }, [isLocked, logAntiCheatEvent, showWarning]);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('fullscreenchange', handleFullscreenChange);
+      clipboardEvents.forEach(t =>
+        document.removeEventListener(t, blockClipboard, true)
+      );
+      document.removeEventListener('dragover', preventDragOver, true);
+    };
+  }, [isLocked, raiseFlag, raiseViolation]);
 
   const handleEditorChange: OnChange = value => {
     if (isLocked) return;
@@ -401,9 +515,15 @@ const CodingAssessmentPage: React.FC = () => {
 
   const handleSubmitAssessment = () => {
     if (isLocked) return;
-    if (window.confirm('Are you sure you want to submit your assessment?')) {
-      void endAssessment('SUBMITTED');
-    }
+    suppressFocusLossRef.current = true;
+    const confirmed = window.confirm(
+      'Are you sure you want to submit your assessment?'
+    );
+    // The blur from the dialog can arrive just after it closes.
+    setTimeout(() => {
+      suppressFocusLossRef.current = false;
+    }, 200);
+    if (confirmed) void endAssessment('SUBMITTED');
   };
 
   const formatTime = (seconds: number) => {
@@ -484,9 +604,14 @@ const CodingAssessmentPage: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-4">
+            {flagCount > 0 && (
+              <Badge className="bg-amber-500 text-black hover:bg-amber-500">
+                {flagCount} {flagCount > 1 ? 'flags' : 'flag'}
+              </Badge>
+            )}
             {warningCount > 0 && (
               <Badge variant="destructive">
-                {warningCount} {warningCount > 1 ? 'warnings' : 'warning'}
+                {warningCount}/{MAX_WARNINGS} violations
               </Badge>
             )}
             <Button
@@ -531,6 +656,8 @@ const CodingAssessmentPage: React.FC = () => {
               readOnly: isLocked,
               fontSize: 14,
               minimap: { enabled: false },
+              contextmenu: false,
+              dragAndDrop: false,
             }}
           />
         </div>
@@ -545,10 +672,33 @@ const CodingAssessmentPage: React.FC = () => {
                     Camera Feed
                   </CardTitle>
                 </CardHeader>
-                <CardContent className="h-full p-0">
+                <CardContent className="relative h-full p-0">
                   <CameraComponent
                     onCheatingDetected={handleCheatingDetected}
                   />
+                  {recentEvents.length > 0 && (
+                    <div className="absolute right-2 bottom-14 left-2 space-y-1">
+                      {recentEvents.slice(0, 3).map(e => (
+                        <div
+                          key={`${e.timestamp}-${e.type}-${e.details ?? ''}`}
+                          className={`flex items-center justify-between rounded px-2 py-1 text-xs font-medium shadow ${
+                            e.severity === 'violation'
+                              ? 'bg-red-600/90 text-white'
+                              : 'bg-amber-500/90 text-black'
+                          }`}
+                        >
+                          <span>
+                            {e.severity === 'violation' ? 'Violation' : 'Flag'}
+                            {': '}
+                            {eventLabel(e)}
+                          </span>
+                          <span className="font-mono opacity-80">
+                            {formatElapsed(e.timestamp - assessmentStartTime)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             }
