@@ -1,6 +1,7 @@
 'use client';
 
 import { toastAlert } from '@/components/alert-toast';
+import { RoomAudioRenderer } from '@/components/livekit/room-audio-renderer';
 import { SessionView } from '@/components/session-view';
 import { Welcome } from '@/components/welcome';
 import { Id } from '@/convex/_generated/dataModel';
@@ -11,11 +12,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useRouter } from 'next/navigation';
 
-import {
-  RoomAudioRenderer,
-  RoomContext,
-  StartAudio,
-} from '@livekit/components-react';
+import { RoomContext, StartAudio } from '@livekit/components-react';
 import { Room, RoomEvent } from 'livekit-client';
 import { motion } from 'motion/react';
 
@@ -61,12 +58,19 @@ export function App({ appConfig, candidateId }: AppProps) {
         room.localParticipant.setMicrophoneEnabled(true, undefined, {
           preConnectBuffer: appConfig.isPreConnectBufferEnabled,
         }),
-        existingOrRefreshConnectionDetails().then(connectionDetails =>
-          room.connect(
-            connectionDetails.serverUrl,
-            connectionDetails.participantToken
+        existingOrRefreshConnectionDetails()
+          .then(connectionDetails =>
+            room.connect(
+              connectionDetails.serverUrl,
+              connectionDetails.participantToken
+            )
           )
-        ),
+          // The agent proctors the candidate's camera, so publish it from the start.
+          .then(() =>
+            appConfig.supportsVideoInput
+              ? room.localParticipant.setCameraEnabled(true)
+              : undefined
+          ),
       ]).catch(error => {
         if (aborted) {
           // Once the effect has cleaned up after itself, drop any errors
@@ -91,6 +95,7 @@ export function App({ appConfig, candidateId }: AppProps) {
     room,
     sessionStarted,
     appConfig.isPreConnectBufferEnabled,
+    appConfig.supportsVideoInput,
     existingOrRefreshConnectionDetails,
   ]);
 

@@ -3,7 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "dev": "concurrently -k -n convex,api,agent,web -c blue,green,yellow,magenta \"pnpm run dev:convex\" \"pnpm run dev:api\" \"pnpm run dev:agent\" \"pnpm run dev:web\"",
+    "dev": "pnpm run piston && concurrently -k -n convex,api,agent,web -c blue,green,yellow,magenta \"pnpm run dev:convex\" \"pnpm run dev:api\" \"pnpm run dev:agent\" \"pnpm run dev:web\"",
+    "piston": "docker start piston || docker run -d --name piston --privileged -p 2000:2000 -v piston_packages:/piston/packages --restart unless-stopped ghcr.io/engineer-man/piston:latest",
     "dev:convex": "pnpm --dir frontend exec convex dev",
     "dev:api": "cd backend && uv run uvicorn resume_scoring.parse_score_api:app --reload --port 8000",
     "dev:agent": "cd backend && uv run python src/agent.py dev",

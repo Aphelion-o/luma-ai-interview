@@ -17,6 +17,12 @@ importers:
       '@mediapipe/tasks-vision':
         specifier: ^1.2.3
         version: 1.2.3
+      '@met4citizen/headaudio':
+        specifier: 1.1.0
+        version: 1.1.0
+      '@met4citizen/talkinghead':
+        specifier: 1.8.2
+        version: 1.8.2
       '@monaco-editor/react':
         specifier: ^4.7.0
         version: 4.7.0(monaco-editor@0.53.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -116,6 +122,9 @@ importers:
       tailwind-merge:
         specifier: ^3.7.1
         version: 3.7.1
+      three:
+        specifier: 0.186.0
+        version: 0.186.0
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -764,6 +773,12 @@ packages:
 
   '@mediapipe/tasks-vision@1.2.3':
     resolution: {integrity: sha512-sxJyfhbN+EamexhaaCmUlw7v8vWWMum7VDsORe6d4c8Dk/xlI4qiIgoSw9cE9hpvYhVRRVLIA8y605FbqWkNeQ==}
+
+  '@met4citizen/headaudio@1.1.0':
+    resolution: {integrity: sha512-jd2uxvYa0i96og74TZ08QYD5OH0TJvZiFdUl/Kf0pn0s1BYWXu0iVtvDU2ircuJtH1snv0v6DRahjNOMyfUhUw==}
+
+  '@met4citizen/talkinghead@1.8.2':
+    resolution: {integrity: sha512-+1EVKIQovJav2uBW7TE6ul50jI2Yh0F40AFWMLIX3sVY3AphpUZ1ebWhZO4I7M/GKdc95gE2eb0qbLtcYWQvZw==}
 
   '@monaco-editor/loader@1.5.0':
     resolution: {integrity: sha512-hKoGSM+7aAc7eRTRjpqAZucPmoNOC4UUbknb/VNoTkEIkCPhqV8LfbsgM1webRM7S/z21eHEx9Fkwx8Z/C/+Xw==}
@@ -3332,6 +3347,9 @@ packages:
     resolution: {integrity: sha512-NHFiWnAbMJxNNpBwiO7jJVGDuqMxT9/oV8v57RR+fgBQShkJil5inGD8/xWy0hjLyHQyX1tu27QANhlz3KBqCg==}
     engines: {node: '>=6'}
 
+  three@0.186.0:
+    resolution: {integrity: sha512-cr/fIM2ddMSVbYVgkfD4jLJv7Fh/8ZTjvo+7gQeSVGUZHxpx9FDwoL5iC7hUz/LiRA8wMbqfnb90xKfm1/HHkQ==}
+
   tinyglobby@0.2.13:
     resolution: {integrity: sha512-mEwzpUgrLySlveBwEVDMKk5B57bhLPYovRfPAXD5gA/98Opn0rCDj3GtLwFvCvH5RK9uPCExUROW5NjDwvqkxw==}
     engines: {node: '>=12.0.0'}
@@ -4068,6 +4086,12 @@ snapshots:
       '@bufbuild/protobuf': 1.10.1
 
   '@mediapipe/tasks-vision@1.2.3': {}
+
+  '@met4citizen/headaudio@1.1.0': {}
+
+  '@met4citizen/talkinghead@1.8.2':
+    dependencies:
+      three: 0.186.0
 
   '@monaco-editor/loader@1.5.0':
     dependencies:
@@ -6952,6 +6976,8 @@ snapshots:
   tailwindcss@4.3.5: {}
 
   tapable@2.3.4: {}
+
+  three@0.186.0: {}
 
   tinyglobby@0.2.13:
     dependencies:

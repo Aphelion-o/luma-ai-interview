@@ -19,6 +19,11 @@ from livekit.agents import (
 )
 from livekit.plugins import google, noise_cancellation
 
+try:
+    from proctoring.livekit_bridge import start_video_proctoring
+except ImportError:  # opencv not installed
+    start_video_proctoring = None
+
 logger = logging.getLogger("ai-interviewer")
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
@@ -367,6 +372,11 @@ async def save_interview_summary(candidate_id: str, summary_data: dict):
                     "duration": summary_data["duration_minutes"],
                     "totalExchanges": summary_data["total_exchanges"],
                     "completedAt": int(time.time() * 1000),  # timestamp in ms
+                    **(
+                        {"videoProctoring": json.dumps(summary_data["video_proctoring"])}
+                        if summary_data.get("video_proctoring")
+                        else {}
+                    ),
                 },
             )
 
@@ -419,8 +429,20 @@ async def entrypoint(ctx: agents.JobContext):
     candidate_identity = None
     user_end_task: asyncio.Task | None = None
     monitor_task: asyncio.Task | None = None
+    video_proctor = None
 
     # --- Utility functions ---
+    def attach_video_proctoring(summary_data: dict) -> dict:
+        if video_proctor:
+            vp = video_proctor.summary()
+            logger.info("Video proctoring summary: %s", json.dumps(vp))
+            summary_data["summary"] += (
+                f"\n\nVideo proctoring: candidate faced the screen {vp['attentionPct']}% "
+                f"of {vp['secondsObserved']}s observed; flags: {vp['eventCounts'] or 'none'}."
+            )
+            summary_data["video_proctoring"] = vp
+        return summary_data
+
     def reset_timeout():
         nonlocal still_there_prompt_sent, last_interaction_time
         still_there_prompt_sent = False
@@ -481,7 +503,9 @@ async def entrypoint(ctx: agents.JobContext):
                 summary_data = await generate_interview_summary(
                     conversation_log, user_data
                 )
-                await save_interview_summary(candidate_id, summary_data)
+                await save_interview_summary(
+                    candidate_id, attach_video_proctoring(summary_data)
+                )
             except Exception as e:
                 logger.error(f"Error handling interview summary: {e}")
         else:
@@ -594,7 +618,9 @@ async def entrypoint(ctx: agents.JobContext):
                 summary_data = await generate_interview_summary(
                     conversation_log, user_data
                 )
-                await save_interview_summary(candidate_id, summary_data)
+                await save_interview_summary(
+                    candidate_id, attach_video_proctoring(summary_data)
+                )
             except Exception as e:
                 logger.error(f"Error handling interview summary: {e}")
         else:
@@ -640,7 +666,8 @@ async def entrypoint(ctx: agents.JobContext):
             api_key=api_key if api_key else agents.NOT_GIVEN,
             # The SDK defaults to API v1, where the Live endpoint 404s.
             api_version=os.getenv("GEMINI_LIVE_API_VERSION", "v1beta"),
-            voice="Puck",
+            # Female voice to match the female 3D avatar; override with GEMINI_VOICE.
+            voice=os.getenv("GEMINI_VOICE", "Kore"),
             temperature=0.7,
             instructions="You are a professional AI interviewer",
         ),
@@ -716,6 +743,19 @@ async def entrypoint(ctx: agents.JobContext):
             close_on_disconnect=False,
         ),
     )
+
+    # --- Video proctoring (OpenCV) on the candidate's camera ---
+    if start_video_proctoring and os.getenv("VIDEO_PROCTORING", "1") != "0":
+        local_id = ctx.room.local_participant.identity
+        try:
+            video_proctor = await start_video_proctoring(
+                ctx.room,
+                lambda p: p.identity == candidate_identity
+                if candidate_identity
+                else p.identity != local_id,
+            )
+        except Exception as e:
+            logger.error(f"Video proctoring unavailable: {e}")
 
     # --- Kick off monitoring loop ---
     monitor_task = asyncio.create_task(monitor_interview())

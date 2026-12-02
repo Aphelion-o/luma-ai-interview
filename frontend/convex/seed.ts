@@ -3,8 +3,12 @@
 import { v } from 'convex/values';
 
 import { internal } from './_generated/api';
-import { Id } from './_generated/dataModel';
-import { internalAction, internalMutation } from './_generated/server';
+import { Doc, Id } from './_generated/dataModel';
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+} from './_generated/server';
 
 const DEMO_EMAIL_DOMAIN = '@demo.luma.example';
 
@@ -65,14 +69,35 @@ const CANDIDATES: DemoCandidate[] = [
     score: 91,
     summary:
       'Frontend engineer with 7 years building large React applications. Led a design-system migration at a fintech scale-up and cut page load times by 40%.',
-    skills: ['React', 'TypeScript', 'Next.js', 'Tailwind CSS', 'Playwright', 'Web Performance'],
+    skills: [
+      'React',
+      'TypeScript',
+      'Next.js',
+      'Tailwind CSS',
+      'Playwright',
+      'Web Performance',
+    ],
     experience: [
-      { title: 'Senior Frontend Engineer', company: 'Northwind Pay', duration: '2021 – Present' },
-      { title: 'Frontend Engineer', company: 'Brightlane', duration: '2018 – 2021' },
+      {
+        title: 'Senior Frontend Engineer',
+        company: 'Northwind Pay',
+        duration: '2021 – Present',
+      },
+      {
+        title: 'Frontend Engineer',
+        company: 'Brightlane',
+        duration: '2018 – 2021',
+      },
     ],
     reasoning:
       'Exceeds every listed requirement. Direct experience with Next.js App Router and measurable performance wins. Mentoring experience matches the role.',
-    coding: { language: 'typescript', passed: 5, total: 5, warnings: 0, minutes: 22 },
+    coding: {
+      language: 'typescript',
+      passed: 5,
+      total: 5,
+      warnings: 0,
+      minutes: 22,
+    },
     interview: {
       minutes: 18.5,
       summary:
@@ -100,12 +125,26 @@ const CANDIDATES: DemoCandidate[] = [
       'Backend engineer with 4 years of Python, mostly FastAPI services on PostgreSQL. Built an async ingestion pipeline processing 2M events per day.',
     skills: ['Python', 'FastAPI', 'PostgreSQL', 'asyncio', 'Docker', 'Redis'],
     experience: [
-      { title: 'Backend Engineer', company: 'Cobalt Logistics', duration: '2022 – Present' },
-      { title: 'Software Engineer', company: 'Fernhill Labs', duration: '2020 – 2022' },
+      {
+        title: 'Backend Engineer',
+        company: 'Cobalt Logistics',
+        duration: '2022 – Present',
+      },
+      {
+        title: 'Software Engineer',
+        company: 'Fernhill Labs',
+        duration: '2020 – 2022',
+      },
     ],
     reasoning:
       'Solid match on Python, FastAPI and async work. No direct LLM API experience, which is listed only as a plus.',
-    coding: { language: 'python', passed: 4, total: 5, warnings: 1, minutes: 31 },
+    coding: {
+      language: 'python',
+      passed: 4,
+      total: 5,
+      warnings: 1,
+      minutes: 31,
+    },
     interview: {
       minutes: 21.0,
       summary:
@@ -131,12 +170,26 @@ const CANDIDATES: DemoCandidate[] = [
       'ML engineer with 3 years in NLP. Built an LLM evaluation harness and fine-tuned ranking models for search relevance.',
     skills: ['Python', 'PyTorch', 'NLP', 'LLM Evaluation', 'MLflow', 'FastAPI'],
     experience: [
-      { title: 'ML Engineer', company: 'Quillmark', duration: '2022 – Present' },
-      { title: 'Data Scientist', company: 'Tessellate AI', duration: '2021 – 2022' },
+      {
+        title: 'ML Engineer',
+        company: 'Quillmark',
+        duration: '2022 – Present',
+      },
+      {
+        title: 'Data Scientist',
+        company: 'Tessellate AI',
+        duration: '2021 – 2022',
+      },
     ],
     reasoning:
       'Good fit on NLP and evaluation. Production deployment experience is lighter than ideal, but she has shipped models behind FastAPI.',
-    coding: { language: 'python', passed: 3, total: 5, warnings: 2, minutes: 40 },
+    coding: {
+      language: 'python',
+      passed: 3,
+      total: 5,
+      warnings: 2,
+      minutes: 40,
+    },
     interview: {
       minutes: 16.0,
       summary:
@@ -161,10 +214,22 @@ const CANDIDATES: DemoCandidate[] = [
     summary:
       'Full-stack developer with 4 years of React and Node.js. Recently moved to TypeScript and Next.js on an e-commerce storefront.',
     skills: ['React', 'TypeScript', 'Node.js', 'Next.js', 'CSS'],
-    experience: [{ title: 'Software Engineer', company: 'Basketly', duration: '2020 – Present' }],
+    experience: [
+      {
+        title: 'Software Engineer',
+        company: 'Basketly',
+        duration: '2020 – Present',
+      },
+    ],
     reasoning:
       'Meets the React and TypeScript bar. Slightly under the 5-year requirement and limited accessibility experience.',
-    coding: { language: 'javascript', passed: 4, total: 5, warnings: 0, minutes: 35 },
+    coding: {
+      language: 'javascript',
+      passed: 4,
+      total: 5,
+      warnings: 0,
+      minutes: 35,
+    },
   },
   {
     name: 'Sofia Lindqvist',
@@ -176,7 +241,13 @@ const CANDIDATES: DemoCandidate[] = [
     summary:
       'Python developer with 3 years in Django REST services. Comfortable with PostgreSQL and Docker, new to async frameworks.',
     skills: ['Python', 'Django', 'PostgreSQL', 'Docker', 'REST APIs'],
-    experience: [{ title: 'Python Developer', company: 'Lumen Health', duration: '2021 – Present' }],
+    experience: [
+      {
+        title: 'Python Developer',
+        company: 'Lumen Health',
+        duration: '2021 – Present',
+      },
+    ],
     reasoning:
       'Meets the core Python and API requirements. Async and FastAPI experience is limited, which the coding round should test.',
   },
@@ -190,9 +261,22 @@ const CANDIDATES: DemoCandidate[] = [
     summary:
       'Frontend engineer with 5 years of React. Strong portfolio of dashboards and data-visualization work.',
     skills: ['React', 'TypeScript', 'D3.js', 'Redux', 'Jest'],
-    experience: [{ title: 'Frontend Engineer', company: 'Gridline Analytics', duration: '2019 – Present' }],
-    reasoning: 'Strong React background. Next.js and accessibility experience not shown on the resume.',
-    coding: { language: 'typescript', passed: 2, total: 5, warnings: 5, minutes: 12 },
+    experience: [
+      {
+        title: 'Frontend Engineer',
+        company: 'Gridline Analytics',
+        duration: '2019 – Present',
+      },
+    ],
+    reasoning:
+      'Strong React background. Next.js and accessibility experience not shown on the resume.',
+    coding: {
+      language: 'typescript',
+      passed: 2,
+      total: 5,
+      warnings: 5,
+      minutes: 12,
+    },
   },
   {
     name: 'Rahul Verma',
@@ -204,7 +288,13 @@ const CANDIDATES: DemoCandidate[] = [
     summary:
       'Recent graduate with internship experience in data analysis. Coursework in machine learning; no production ML experience yet.',
     skills: ['Python', 'pandas', 'scikit-learn', 'SQL'],
-    experience: [{ title: 'Data Analyst Intern', company: 'Orbit Retail', duration: '2025' }],
+    experience: [
+      {
+        title: 'Data Analyst Intern',
+        company: 'Orbit Retail',
+        duration: '2025',
+      },
+    ],
     reasoning:
       'Below the bar for this role: no PyTorch, NLP or deployment experience. Could be a fit for a junior data role instead.',
   },
@@ -240,7 +330,8 @@ function codingReport(c: DemoCandidate) {
 
 // Minimal single-page PDF so "view resume" works and the scorer can parse it.
 function resumePdf(c: DemoCandidate, jobTitle: string): Blob {
-  const esc = (s: string) => s.replace(/[\\()]/g, m => '\\' + m).replace(/[^\x20-\x7e]/g, '-');
+  const esc = (s: string) =>
+    s.replace(/[\\()]/g, m => '\\' + m).replace(/[^\x20-\x7e]/g, '-');
   const lines = [
     c.name,
     `${c.slug}${DEMO_EMAIL_DOMAIN}  |  ${c.phone}`,
@@ -253,7 +344,9 @@ function resumePdf(c: DemoCandidate, jobTitle: string): Blob {
     (c.skills ?? ['Python', 'JavaScript']).join(', '),
     '',
     'EXPERIENCE',
-    ...(c.experience ?? []).map(e => `${e.title}, ${e.company} (${e.duration})`),
+    ...(c.experience ?? []).map(
+      e => `${e.title}, ${e.company} (${e.duration})`
+    ),
   ];
   const text = lines
     .map((l, i) => `${i === 0 ? '' : 'T* '}(${esc(l)}) Tj`)
@@ -355,7 +448,10 @@ export const run = internalAction({
   args: {},
   handler: async (ctx): Promise<{ jobs: number; candidates: number }> => {
     await ctx.runMutation(internal.seed.clear, {});
-    const jobIds: Id<'jobs'>[] = await ctx.runMutation(internal.seed.upsertJobs, {});
+    const jobIds: Id<'jobs'>[] = await ctx.runMutation(
+      internal.seed.upsertJobs,
+      {}
+    );
     for (let i = 0; i < CANDIDATES.length; i++) {
       const c = CANDIDATES[i];
       const resumeId = await ctx.storage.store(resumePdf(c, JOBS[c.job].title));
@@ -366,5 +462,100 @@ export const run = internalAction({
       });
     }
     return { jobs: jobIds.length, candidates: CANDIDATES.length };
+  },
+});
+
+// A reusable test candidate: the interview never gets marked as done
+// (resume:saveSummary skips isTest candidates). Not removed by seed:clear.
+// Run: npx convex run seed:testCandidate
+const TEST_CANDIDATE: DemoCandidate = {
+  name: 'Test Candidate',
+  slug: 'tester',
+  phone: '+91 90000 00000',
+  job: 0,
+  stage: 'coding',
+  score: 85,
+  summary:
+    'Frontend engineer with 6 years of React and TypeScript. Built a Next.js candidate portal and an internal component library.',
+  skills: ['React', 'TypeScript', 'Next.js', 'Tailwind CSS', 'Playwright'],
+  experience: [
+    {
+      title: 'Frontend Engineer',
+      company: 'Example Labs',
+      duration: '2020 – Present',
+    },
+  ],
+  reasoning: 'Test profile for repeated interview runs.',
+  coding: {
+    language: 'typescript',
+    passed: 4,
+    total: 5,
+    warnings: 0,
+    minutes: 25,
+  },
+};
+const TEST_EMAIL = 'tester@test.luma.example';
+
+export const findTestCandidate = internalQuery({
+  args: {},
+  handler: async ctx => {
+    return await ctx.db
+      .query('candidates')
+      .withIndex('by_email', q => q.eq('email', TEST_EMAIL))
+      .first();
+  },
+});
+
+export const insertTestCandidate = internalMutation({
+  args: { jobId: v.id('jobs'), resumeId: v.id('_storage') },
+  handler: async (ctx, { jobId, resumeId }) => {
+    const c = TEST_CANDIDATE;
+    return await ctx.db.insert('candidates', {
+      name: c.name,
+      email: TEST_EMAIL,
+      phone: c.phone,
+      jobId,
+      resumeId,
+      resumeScore: c.score,
+      resumeSummary: JSON.stringify({
+        summary: c.summary,
+        skills: c.skills,
+        experience: c.experience,
+        education: [],
+        reasoning: c.reasoning,
+      }),
+      codingReport: codingReport(c),
+      isTest: true,
+    });
+  },
+});
+
+export const testCandidate = internalAction({
+  args: {},
+  handler: async (
+    ctx
+  ): Promise<{ candidateId: Id<'candidates'>; interviewUrl: string }> => {
+    const existing: Doc<'candidates'> | null = await ctx.runQuery(
+      internal.seed.findTestCandidate,
+      {}
+    );
+    let candidateId = existing?._id;
+    if (!candidateId) {
+      const jobIds: Id<'jobs'>[] = await ctx.runMutation(
+        internal.seed.upsertJobs,
+        {}
+      );
+      const resumeId = await ctx.storage.store(
+        resumePdf(TEST_CANDIDATE, JOBS[TEST_CANDIDATE.job].title)
+      );
+      candidateId = await ctx.runMutation(internal.seed.insertTestCandidate, {
+        jobId: jobIds[TEST_CANDIDATE.job],
+        resumeId,
+      });
+    }
+    return {
+      candidateId,
+      interviewUrl: `http://localhost:3000/interview?candidateId=${candidateId}`,
+    };
   },
 });

@@ -13,11 +13,14 @@ import { AnimatePresence, motion } from 'motion/react';
 
 import { AgentTile } from './agent-tile';
 import { AvatarTile } from './avatar-tile';
+import { ProctoringBadge, useProctoringFlags } from './proctoring-indicator';
+import { AVATAR_MODE, TalkingHeadTile } from './talking-head-tile';
 import { VideoTile } from './video-tile';
 
 const MotionVideoTile = motion.create(VideoTile);
 const MotionAgentTile = motion.create(AgentTile);
 const MotionAvatarTile = motion.create(AvatarTile);
+const MotionTalkingHeadTile = motion.create(TalkingHeadTile);
 
 const animationProps = {
   initial: {
@@ -116,6 +119,7 @@ export function MediaTiles({ chatOpen }: MediaTilesProps) {
     audioTrack: agentAudioTrack,
     videoTrack: agentVideoTrack,
   } = useVoiceAssistant();
+  const proctoring = useProctoringFlags();
   const [screenShareTrack] = useTracks([Track.Source.ScreenShare]);
   const cameraTrack: TrackReference | undefined = useLocalTrackRef(
     Track.Source.Camera
@@ -143,6 +147,7 @@ export function MediaTiles({ chatOpen }: MediaTilesProps) {
   const avatarLayoutTransition = transition;
 
   const isAvatar = agentVideoTrack !== undefined;
+  const isTalkingHead = !isAvatar && AVATAR_MODE === 'talkinghead';
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-8 bottom-32 z-50 md:top-12 md:bottom-40">
@@ -163,7 +168,27 @@ export function MediaTiles({ chatOpen }: MediaTilesProps) {
             ])}
           >
             <AnimatePresence mode="popLayout">
-              {!isAvatar && (
+              {isTalkingHead && (
+                // client-side 3D avatar, lip-synced to the agent audio
+                <MotionTalkingHeadTile
+                  key="talkinghead"
+                  layoutId="talkinghead"
+                  {...animationProps}
+                  animate={avatarAnimate}
+                  transition={avatarLayoutTransition}
+                  state={agentState}
+                  mediaStreamTrack={
+                    agentAudioTrack?.publication?.track?.mediaStreamTrack
+                  }
+                  className={cn(
+                    chatOpen
+                      ? 'h-[90px] w-[90px] overflow-hidden rounded-md'
+                      : // explicit size: the grid cell sizes to content
+                        'aspect-square h-[min(60vh,85vw)]'
+                  )}
+                />
+              )}
+              {!isAvatar && !isTalkingHead && (
                 // audio-only agent
                 <MotionAgentTile
                   key="agent"
@@ -197,11 +222,16 @@ export function MediaTiles({ chatOpen }: MediaTilesProps) {
 
           <div
             className={cn([
-              'grid',
+              'relative grid',
               chatOpen && classNames.secondTileChatOpen,
               !chatOpen && classNames.secondTileChatClosed,
             ])}
           >
+            {/* video proctoring flags from the agent, pinned to the camera tile */}
+            <ProctoringBadge
+              {...proctoring}
+              className="absolute right-0 bottom-full z-10 mb-2"
+            />
             {/* camera */}
             <AnimatePresence>
               {cameraTrack && isCameraEnabled && (
