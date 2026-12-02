@@ -14,6 +14,8 @@ export default defineSchema({
     interviewSummary: v.optional(v.string()),
     // Test candidates can take the interview repeatedly: results are never saved.
     isTest: v.optional(v.boolean()),
+    codingQuestionId: v.optional(v.id('questions')),
+    codingStartedAt: v.optional(v.number()),
   }).index('by_email', ['email']),
 
   jobs: defineTable({
@@ -55,5 +57,7 @@ export default defineSchema({
     difficulty: v.string(),
     sampleTests: v.string(), // JSON string of sample test cases
     hiddenTests: v.string(), // JSON string of hidden test cases
-  }),
+    starterCode: v.optional(v.string()), // JSON string: { javascript, python, java }
+    functionHint: v.optional(v.string()),
+  }).index('by_title', ['title']),
 });
