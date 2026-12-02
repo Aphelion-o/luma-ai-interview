@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
+import { useMultiMonitor } from '@/hooks/useMultiMonitor';
 
 import React, { useEffect, useState } from 'react';
 
@@ -85,6 +86,12 @@ const StartTestPage: React.FC = () => {
     javascript: true, // Always true since we're running JS
   });
   const [isLoading, setIsLoading] = useState(false);
+  const [monitorChecked, setMonitorChecked] = useState(false);
+  const { supported: monitorsSupported, isExtended } = useMultiMonitor();
+
+  useEffect(() => {
+    setMonitorChecked(true);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -355,6 +362,23 @@ const StartTestPage: React.FC = () => {
 
           {/* Start Button */}
           <div className="flex flex-col items-center gap-4">
+            {isExtended === true && (
+              <Alert className="max-w-md bg-amber-950/50 border-amber-400/60">
+                <AlertTriangle className="w-4 h-4 text-amber-400" />
+                <AlertDescription className="text-amber-100">
+                  A second display is connected. Please disconnect extra
+                  monitors before starting — using multiple screens will be
+                  flagged.
+                </AlertDescription>
+              </Alert>
+            )}
+
+            {monitorChecked && !monitorsSupported && (
+              <p className="max-w-md text-center text-xs text-slate-500">
+                This browser cannot detect extra monitors.
+              </p>
+            )}
+
             {!allSystemChecksPass && (
               <Alert className="max-w-md bg-yellow-900/20 border-yellow-400/50">
                 <AlertTriangle className="w-4 h-4 text-yellow-400" />

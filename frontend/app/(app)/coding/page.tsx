@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
+import { useMultiMonitor } from '@/hooks/useMultiMonitor';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -165,6 +166,7 @@ const EVENT_LABELS: Record<string, string> = {
   COPY_BLOCKED: 'Copy blocked',
   DROP_BLOCKED: 'Drag-drop blocked',
   MAX_WARNINGS_EXCEEDED: 'Max violations',
+  MULTIPLE_MONITORS: 'Second display connected',
 };
 
 const eventLabel = (e: AntiCheatEvent) =>
@@ -367,6 +369,17 @@ const CodingAssessmentPage: React.FC = () => {
     },
     [raiseFlag, raiseViolation]
   );
+
+  // Chromium only: flag a second display at start and whenever one is connected mid-test.
+  const { isExtended } = useMultiMonitor();
+  useEffect(() => {
+    if (isExtended) {
+      raiseFlag(
+        'MULTIPLE_MONITORS',
+        'A second display is connected. Please use a single screen.'
+      );
+    }
+  }, [isExtended, raiseFlag]);
 
   useEffect(() => {
     if (isLocked) return;

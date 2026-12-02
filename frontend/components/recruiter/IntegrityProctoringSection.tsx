@@ -172,6 +172,7 @@ const EVENT_LABELS: Record<string, string> = {
   PASTE_BLOCKED: 'Paste blocked',
   COPY_BLOCKED: 'Copy blocked',
   DROP_BLOCKED: 'Drop blocked',
+  MULTIPLE_MONITORS: 'Second display connected',
 };
 
 const REASON_LABELS: Record<
