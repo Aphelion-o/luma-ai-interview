@@ -1,6 +1,7 @@
 'use client';
 
 import CameraComponent from '@/app/components/CameraComponent';
+import CustomInputPanel from '@/app/components/CustomInputPanel';
 import ResizablePanels from '@/app/components/ResizeablePanels';
 import TestCases from '@/app/components/TestCases';
 import { Badge } from '@/components/ui/badge';
@@ -52,6 +53,13 @@ const renderDescription = (text: string) =>
       <React.Fragment key={i}>{part}</React.Fragment>
     )
   );
+
+interface ExecutionResult {
+  stdout: string;
+  stderr: string;
+  exitCode?: number | null;
+  timedOut?: boolean;
+}
 
 interface TestCaseItem {
   name: string;
@@ -123,6 +131,7 @@ const CodingAssessmentPage: React.FC = () => {
     clockOffset: number;
   } | null>(null);
   const [showProblem, setShowProblem] = useState(true);
+  const [rightTab, setRightTab] = useState<'tests' | 'custom'>('tests');
 
   useEffect(() => {
     if (!candidateId) return;
@@ -427,6 +436,45 @@ const CodingAssessmentPage: React.FC = () => {
     setCodeByLanguage(prev => ({ ...prev, [language]: value ?? '' }));
   };
 
+  // Runs the current code once against the given stdin via the Piston proxy.
+  const executeCode = useCallback(
+    async (stdin: string): Promise<ExecutionResult> => {
+      const response = await fetch('/api/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          language,
+          version: '*',
+          files: [{ content: code }],
+          stdin,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(
+          result?.error ?? `Execution API returned ${response.status}`
+        );
+      }
+      const compileFailed =
+        result.compile &&
+        result.compile.code !== 0 &&
+        result.compile.code != null;
+      const timedOut =
+        Boolean(result.timedOut) || result.run?.signal === 'SIGKILL';
+      return {
+        stdout: compileFailed ? '' : (result.run?.stdout ?? ''),
+        stderr: compileFailed
+          ? result.compile?.stderr || result.compile?.output || ''
+          : (result.run?.stderr ?? result.message ?? ''),
+        exitCode: compileFailed
+          ? result.compile?.code
+          : (result.run?.code ?? null),
+        timedOut,
+      };
+    },
+    [language, code]
+  );
+
   const handleRunCode = async () => {
     if (isLocked || isRunning) return;
     setIsRunning(true);
@@ -439,36 +487,23 @@ const CodingAssessmentPage: React.FC = () => {
       const testCase = newTestCases[i];
       allOutputs.push(`Running ${testCase.name}...`);
       try {
-        const response = await fetch('/api/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            language: language,
-            version: '*',
-            files: [{ content: code }],
-            stdin: testCase.input,
-          }),
-        });
-        if (!response.ok) {
-          throw new Error(`Execution API returned ${response.status}`);
-        }
-        const result = await response.json();
-        const runOutput = (
-          result.compile?.stderr ||
-          result.run?.stderr ||
-          result.run?.stdout ||
-          result.message ||
-          ''
-        ).trim();
+        const result = await executeCode(testCase.input);
+        const got = result.stdout.trim();
+        const passed =
+          !result.timedOut && got === testCase.expectedOutput.trim();
 
-        if (runOutput === testCase.expectedOutput) {
-          newTestCases[i] = { ...testCase, status: 'passed' };
-          allOutputs.push(` -> Status: Passed`);
+        newTestCases[i] = { ...testCase, status: passed ? 'passed' : 'failed' };
+        if (passed) {
+          allOutputs.push(' -> Status: Passed');
+        } else if (result.timedOut) {
+          allOutputs.push(' -> Status: Time limit exceeded (5s)');
         } else {
-          newTestCases[i] = { ...testCase, status: 'failed' };
           allOutputs.push(
-            ` -> Status: Failed\n   - Expected: ${testCase.expectedOutput}\n   - Got: ${runOutput}`
+            ` -> Status: Failed\n   - Expected: ${testCase.expectedOutput}\n   - Got: ${got || '(no output)'}`
           );
+        }
+        if (result.stderr.trim()) {
+          allOutputs.push(`   - Error: ${result.stderr.trim()}`);
         }
       } catch (error) {
         newTestCases[i] = { ...testCase, status: 'failed' };
@@ -723,7 +758,42 @@ const CodingAssessmentPage: React.FC = () => {
                 </CardContent>
               </Card>
             }
-            testCases={<TestCases testCases={testCases} />}
+            testCases={
+              <div className="flex h-full flex-col bg-slate-900">
+                <div className="flex border-b border-slate-800 text-sm">
+                  {(
+                    [
+                      ['tests', 'Test Cases'],
+                      ['custom', 'Custom Input'],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setRightTab(key)}
+                      className={`px-4 py-2 font-medium transition-colors ${
+                        rightTab === key
+                          ? 'border-b-2 border-sky-400 text-white'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="min-h-0 flex-1 overflow-auto">
+                  {rightTab === 'tests' ? (
+                    <TestCases testCases={testCases} />
+                  ) : (
+                    <CustomInputPanel
+                      onRun={executeCode}
+                      disabled={isLocked}
+                      defaultInput={testCases[0]?.input ?? ''}
+                    />
+                  )}
+                </div>
+              </div>
+            }
           />
         </div>
       </div>
