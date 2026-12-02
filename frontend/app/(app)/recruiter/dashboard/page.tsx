@@ -3,6 +3,12 @@
 import CandidateProfile, {
   type DashboardCandidate,
 } from '@/app/components/CandidateProfile';
+import IntegrityProctoringSection, {
+  type CodingReportData,
+  type InterviewSummaryData,
+  computeOverallProctoringStatus,
+  safeJsonParse,
+} from '@/components/recruiter/IntegrityProctoringSection';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -30,49 +36,27 @@ import {
   Users,
 } from 'lucide-react';
 
-function safeJsonParse<T>(raw?: string): T | null {
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as T;
-  } catch {
-    return null;
-  }
-}
-
 interface ParsedResumeSummary {
   summary?: string;
   skills?: string[];
   reasoning?: string;
 }
 
-interface ParsedCodingReport {
-  duration?: number;
-  reason?: string;
-  language?: string;
-  code?: string;
-  warningCount?: number;
-  testCases?: { name: string; status: string }[];
-}
-
-interface ParsedInterviewSummary {
-  summary?: string;
-  transcript?: string;
-  duration?: number;
-  totalExchanges?: number;
-  completedAt?: number;
+interface MappedCandidate {
+  profile: DashboardCandidate;
+  codingReport: CodingReportData | null;
+  interviewSummary: InterviewSummaryData | null;
 }
 
 function mapCandidate(
   candidate: Doc<'candidates'>,
   jobMap: Map<string, Doc<'jobs'>>
-): DashboardCandidate {
+): MappedCandidate {
   const resumeSummary = safeJsonParse<ParsedResumeSummary>(
     candidate.resumeSummary
   );
-  const codingReport = safeJsonParse<ParsedCodingReport>(
-    candidate.codingReport
-  );
-  const interviewSummary = safeJsonParse<ParsedInterviewSummary>(
+  const codingReport = safeJsonParse<CodingReportData>(candidate.codingReport);
+  const interviewSummary = safeJsonParse<InterviewSummaryData>(
     candidate.interviewSummary
   );
   const job = jobMap.get(candidate.jobId);
@@ -83,15 +67,9 @@ function mapCandidate(
     testCases.length > 0
       ? Math.round((passedTests / testCases.length) * 100)
       : null;
-  const warnings = codingReport?.warningCount ?? 0;
 
-  let proctoringStatus: DashboardCandidate['proctoringLogs']['status'] =
-    'clean';
-  if (codingReport?.reason === 'VIOLATIONS' || warnings >= 5) {
-    proctoringStatus = 'major_issues';
-  } else if (warnings > 0) {
-    proctoringStatus = 'minor_issues';
-  }
+  const { status: proctoringStatus, totalIssues } =
+    computeOverallProctoringStatus(codingReport, interviewSummary);
 
   let status: DashboardCandidate['status'] = 'pending';
   if (codingReport?.reason === 'VIOLATIONS') {
@@ -103,30 +81,34 @@ function mapCandidate(
   }
 
   return {
-    id: candidate._id,
-    name: candidate.name,
-    email: candidate.email,
-    phone: candidate.phone,
-    position: job?.title ?? 'Unknown Position',
-    skills: resumeSummary?.skills ?? [],
-    resumeScore: candidate.resumeScore ?? null,
-    resumeSummaryText: resumeSummary?.summary ?? null,
-    resumeReasoning: resumeSummary?.reasoning ?? null,
-    codingPassRate,
-    codingSummaryText:
-      codingReport && testCases.length > 0
-        ? `${passedTests}/${testCases.length} test cases passed (${codingReport.language ?? 'N/A'})`
-        : null,
-    proctoringLogs: {
-      violations: warnings,
-      durationSeconds: codingReport?.duration ?? 0,
-      status: proctoringStatus,
+    profile: {
+      id: candidate._id,
+      name: candidate.name,
+      email: candidate.email,
+      phone: candidate.phone,
+      position: job?.title ?? 'Unknown Position',
+      skills: resumeSummary?.skills ?? [],
+      resumeScore: candidate.resumeScore ?? null,
+      resumeSummaryText: resumeSummary?.summary ?? null,
+      resumeReasoning: resumeSummary?.reasoning ?? null,
+      codingPassRate,
+      codingSummaryText:
+        codingReport && testCases.length > 0
+          ? `${passedTests}/${testCases.length} test cases passed (${codingReport.language ?? 'N/A'})`
+          : null,
+      proctoringLogs: {
+        violations: totalIssues,
+        durationSeconds: codingReport?.duration ?? 0,
+        status: proctoringStatus,
+      },
+      interviewSummaryText: interviewSummary?.summary ?? null,
+      interviewTranscript: interviewSummary?.transcript ?? null,
+      interviewDurationMinutes: interviewSummary?.duration ?? null,
+      appliedDate: new Date(candidate._creationTime).toISOString(),
+      status,
     },
-    interviewSummaryText: interviewSummary?.summary ?? null,
-    interviewTranscript: interviewSummary?.transcript ?? null,
-    interviewDurationMinutes: interviewSummary?.duration ?? null,
-    appliedDate: new Date(candidate._creationTime).toISOString(),
-    status,
+    codingReport,
+    interviewSummary,
   };
 }
 
@@ -148,25 +130,27 @@ export default function RecruiterDashboard() {
   }, [rawCandidates, jobs]);
 
   const filteredCandidates = candidates.filter(
-    candidate =>
-      candidate.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      candidate.position.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      candidate.skills.some(skill =>
+    ({ profile }) =>
+      profile.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      profile.position.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      profile.skills.some(skill =>
         skill.toLowerCase().includes(searchTerm.toLowerCase())
       )
   );
 
   const selectedCandidate =
-    candidates.find(c => c.id === selectedCandidateId) ??
+    candidates.find(c => c.profile.id === selectedCandidateId) ??
     filteredCandidates[0] ??
     null;
 
   const stats = {
     totalCandidates: candidates.length,
-    interviewed: candidates.filter(c => c.status === 'interviewed').length,
-    codingCompleted: candidates.filter(c => c.status === 'coding_completed')
+    interviewed: candidates.filter(c => c.profile.status === 'interviewed')
       .length,
-    pending: candidates.filter(c => c.status === 'pending').length,
+    codingCompleted: candidates.filter(
+      c => c.profile.status === 'coding_completed'
+    ).length,
+    pending: candidates.filter(c => c.profile.status === 'pending').length,
   };
 
   const getStatusColor = (status: DashboardCandidate['status']) => {
@@ -287,12 +271,12 @@ export default function RecruiterDashboard() {
                       No candidates found.
                     </p>
                   ) : (
-                    filteredCandidates.map(candidate => (
+                    filteredCandidates.map(({ profile: candidate }) => (
                       <div
                         key={candidate.id}
                         onClick={() => setSelectedCandidateId(candidate.id)}
                         className={`cursor-pointer rounded-lg border p-3 transition-colors ${
-                          selectedCandidate?.id === candidate.id
+                          selectedCandidate?.profile.id === candidate.id
                             ? 'border-primary bg-primary/5'
                             : 'hover:bg-muted/50'
                         }`}
@@ -329,7 +313,13 @@ export default function RecruiterDashboard() {
 
         <div className="lg:col-span-2">
           {selectedCandidate ? (
-            <CandidateProfile candidate={selectedCandidate} />
+            <div className="space-y-6">
+              <CandidateProfile candidate={selectedCandidate.profile} />
+              <IntegrityProctoringSection
+                codingReport={selectedCandidate.codingReport}
+                interviewSummary={selectedCandidate.interviewSummary}
+              />
+            </div>
           ) : (
             <Card className="h-full">
               <CardContent className="flex h-64 items-center justify-center">
