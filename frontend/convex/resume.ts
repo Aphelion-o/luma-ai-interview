@@ -13,6 +13,7 @@ export const createJob = mutation({
     title: v.string(),
     description: v.string(),
     requirements: v.string(),
+    resumeThreshold: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const title = args.title.trim();
@@ -23,10 +24,17 @@ export const createJob = mutation({
       throw new Error('Job title, description, and requirements are required.');
     }
 
+    const rawThreshold = args.resumeThreshold ?? 70;
+    if (!Number.isFinite(rawThreshold)) {
+      throw new Error('Resume threshold must be a valid number.');
+    }
+    const resumeThreshold = Math.min(100, Math.max(0, rawThreshold));
+
     return await ctx.db.insert('jobs', {
       title,
       description,
       requirements,
+      resumeThreshold,
     });
   },
 });
@@ -143,8 +151,16 @@ export const saveSummary = mutation({
     duration: v.number(),
     totalExchanges: v.number(),
     completedAt: v.number(),
+    // JSON from the agent's VisionProctor.summary(): attention %, counts, per-event list.
+    videoProctoring: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    const candidate = await ctx.db.get(args.candidateId);
+    if (candidate?.isTest) {
+      // Keep test candidates reusable: never mark their interview as done.
+      return { success: true, candidateId: args.candidateId, skipped: true };
+    }
+
     // Update the existing candidate record with interview summary
     await ctx.db.patch(args.candidateId, {
       interviewSummary: JSON.stringify({
@@ -153,6 +169,9 @@ export const saveSummary = mutation({
         duration: args.duration,
         totalExchanges: args.totalExchanges,
         completedAt: args.completedAt,
+        videoProctoring: args.videoProctoring
+          ? JSON.parse(args.videoProctoring)
+          : undefined,
       }),
     });
 

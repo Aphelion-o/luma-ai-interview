@@ -56,9 +56,13 @@ function ScoringResult({
   onRetryScoring: () => void;
 }) {
   const candidate = useQuery(api.resume.get, { id: candidateId });
+  const job = useQuery(
+    api.resume.getJob,
+    candidate ? { id: candidate.jobId } : 'skip'
+  );
   const router = useRouter();
 
-  if (!candidate || candidate.resumeScore === undefined) {
+  if (!candidate || candidate.resumeScore === undefined || job === undefined) {
     if (scoringError) {
       return (
         <Card className="mx-auto w-full max-w-2xl p-8 text-center">
@@ -100,7 +104,8 @@ function ScoringResult({
   }
 
   const score = candidate.resumeScore;
-  const passed = score >= 70; // Passing score threshold
+  const threshold = job?.resumeThreshold ?? 70;
+  const passed = score >= threshold;
   let reasoning: string | undefined;
   if (candidate.resumeSummary) {
     try {
@@ -124,6 +129,9 @@ function ScoringResult({
             <XCircle className="h-24 w-24 text-red-500" />
           )}
           <p className="text-2xl font-bold">Your Score: {score}</p>
+          <p className="text-muted-foreground text-sm">
+            {passed ? 'Passed' : 'Did not pass'} (threshold: {threshold})
+          </p>
           <p className="text-muted-foreground mx-auto max-w-md">
             {passed
               ? "Congratulations! You've passed the initial screening. The next step is a short coding challenge."

@@ -1,6 +1,6 @@
 'use client';
 
-import JobForm from '@/app/components/JobForm';
+import JobForm, { type JobFormData } from '@/app/components/JobForm';
 import { api } from '@/convex/_generated/api';
 
 import { useState } from 'react';
@@ -9,12 +9,6 @@ import { useRouter } from 'next/navigation';
 
 import { useMutation } from 'convex/react';
 import { toast } from 'sonner';
-
-interface JobFormData {
-  title: string;
-  description: string;
-  requirements: string;
-}
 
 export default function CreateJobPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -29,6 +23,7 @@ export default function CreateJobPage() {
         title: formData.title,
         description: formData.description,
         requirements: formData.requirements,
+        resumeThreshold: formData.resumeThreshold,
       });
 
       toast.success('Job opening created successfully.');

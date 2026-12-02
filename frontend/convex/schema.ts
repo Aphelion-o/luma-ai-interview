@@ -12,12 +12,15 @@ export default defineSchema({
     resumeSummary: v.optional(v.string()),
     codingReport: v.optional(v.string()),
     interviewSummary: v.optional(v.string()),
-  }),
+    // Test candidates can take the interview repeatedly: results are never saved.
+    isTest: v.optional(v.boolean()),
+  }).index('by_email', ['email']),
 
   jobs: defineTable({
     title: v.string(),
     description: v.string(),
     requirements: v.string(), // plain text or JSON of skills
+    resumeThreshold: v.optional(v.number()),
   }),
 
   codingSubmissions: defineTable({

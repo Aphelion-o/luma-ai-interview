@@ -14,15 +14,16 @@ import { Textarea } from '@/components/ui/textarea';
 
 import { useState } from 'react';
 
-interface JobFormData {
+export interface JobFormData {
   title: string;
   description: string;
   requirements: string;
+  resumeThreshold: number;
 }
 
 interface JobFormProps {
   onSubmit?: (data: JobFormData) => void;
-  initialData?: JobFormData;
+  initialData?: Partial<JobFormData>;
   isLoading?: boolean;
 }
 
@@ -35,13 +36,16 @@ export default function JobForm({
     title: initialData?.title || '',
     description: initialData?.description || '',
     requirements: initialData?.requirements || '',
+    resumeThreshold: initialData?.resumeThreshold ?? 70,
   });
 
-  const [errors, setErrors] = useState<Partial<JobFormData>>({});
+  const [errors, setErrors] = useState<
+    Partial<Record<keyof JobFormData, string>>
+  >({});
   // const { toast } = useToast();
 
   const validateForm = (): boolean => {
-    const newErrors: Partial<JobFormData> = {};
+    const newErrors: Partial<Record<keyof JobFormData, string>> = {};
 
     if (!formData.title.trim()) {
       newErrors.title = 'Job title is required';
@@ -53,6 +57,15 @@ export default function JobForm({
 
     if (!formData.requirements.trim()) {
       newErrors.requirements = 'Job requirements are required';
+    }
+
+    if (
+      !Number.isFinite(formData.resumeThreshold) ||
+      formData.resumeThreshold < 0 ||
+      formData.resumeThreshold > 100
+    ) {
+      newErrors.resumeThreshold =
+        'Shortlisting threshold must be between 0 and 100';
     }
 
     setErrors(newErrors);
@@ -137,6 +150,40 @@ export default function JobForm({
             )}
           </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="resumeThreshold">
+              Shortlisting threshold (0–100)
+            </Label>
+            <Input
+              id="resumeThreshold"
+              type="number"
+              min={0}
+              max={100}
+              step={1}
+              value={
+                Number.isNaN(formData.resumeThreshold)
+                  ? ''
+                  : formData.resumeThreshold
+              }
+              onChange={e => {
+                const value =
+                  e.target.value === '' ? Number.NaN : Number(e.target.value);
+                setFormData(prev => ({ ...prev, resumeThreshold: value }));
+                if (errors.resumeThreshold) {
+                  setErrors(prev => ({ ...prev, resumeThreshold: undefined }));
+                }
+              }}
+              className={errors.resumeThreshold ? 'border-red-500' : ''}
+            />
+            <p className="text-muted-foreground text-sm">
+              Candidates scoring at or above this threshold advance to the
+              coding round (default: 70).
+            </p>
+            {errors.resumeThreshold && (
+              <p className="text-sm text-red-500">{errors.resumeThreshold}</p>
+            )}
+          </div>
+
           <div className="flex gap-4 pt-4">
             <Button type="submit" disabled={isLoading} className="flex-1">
               {isLoading ? 'Creating...' : 'Create Job Opening'}
@@ -145,7 +192,12 @@ export default function JobForm({
               type="button"
               variant="outline"
               onClick={() => {
-                setFormData({ title: '', description: '', requirements: '' });
+                setFormData({
+                  title: '',
+                  description: '',
+                  requirements: '',
+                  resumeThreshold: 70,
+                });
                 setErrors({});
               }}
             >
