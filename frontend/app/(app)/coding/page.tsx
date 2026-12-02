@@ -459,13 +459,15 @@ const CodingAssessmentPage: React.FC = () => {
         result.compile &&
         result.compile.code !== 0 &&
         result.compile.code != null;
-      const timedOut =
-        Boolean(result.timedOut) || result.run?.signal === 'SIGKILL';
+      const timedOut = Boolean(result.timedOut);
+      const truncatedNote = result.outputTruncated
+        ? 'Output limit exceeded (1 KB). Print less output.'
+        : '';
       return {
         stdout: compileFailed ? '' : (result.run?.stdout ?? ''),
         stderr: compileFailed
           ? result.compile?.stderr || result.compile?.output || ''
-          : (result.run?.stderr ?? result.message ?? ''),
+          : [result.run?.stderr, truncatedNote].filter(Boolean).join('\n'),
         exitCode: compileFailed
           ? result.compile?.code
           : (result.run?.code ?? null),
@@ -496,7 +498,7 @@ const CodingAssessmentPage: React.FC = () => {
         if (passed) {
           allOutputs.push(' -> Status: Passed');
         } else if (result.timedOut) {
-          allOutputs.push(' -> Status: Time limit exceeded (5s)');
+          allOutputs.push(' -> Status: Time limit exceeded (3s)');
         } else {
           allOutputs.push(
             ` -> Status: Failed\n   - Expected: ${testCase.expectedOutput}\n   - Got: ${got || '(no output)'}`
