@@ -35,108 +35,23 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-const twoSumJs = `/**
- * Problem: Two Sum
- *
- * Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
- * You may assume that each input would have exactly one solution, and you may not use the same element twice.
- *
- * Input is provided via stdin:
- * - The first line is a comma-separated string of numbers (e.g., "2,7,11,15").
- * - The second line is the target number (e.g., "9").
- *
- * Output the result as a comma-separated string of indices (e.g., "0,1").
- */
+const LANGUAGES = ['javascript', 'python', 'java'] as const;
+type Language = (typeof LANGUAGES)[number];
 
-function twoSum(nums, target) {
-  // TODO: Implement your solution here
-  return [];
-}
-
-function solve() {
-  const fs = require('fs');
-  const lines = fs.readFileSync(0, 'utf-8').trim().split(/\\r?\\n/);
-  if (lines.length < 2) return;
-
-  const nums = lines[0].split(',').map(Number);
-  const target = Number(lines[1]);
-  const result = twoSum(nums, target);
-  console.log(result.join(','));
-}
-
-solve();
-`;
-
-const twoSumPy = `"""
-Problem: Two Sum
-
-Given an array of integers nums and an integer target, return indices of the two numbers such that they add up to target.
-Input via stdin:
-- Line 1: comma-separated integers (e.g., "2,7,11,15")
-- Line 2: target integer (e.g., "9")
-Output: comma-separated indices (e.g., "0,1")
-"""
-import sys
-
-
-def two_sum(nums, target):
-    # TODO: Implement your solution here
-    return []
-
-
-def solve():
-    lines = sys.stdin.read().strip().splitlines()
-    if len(lines) < 2:
-        return
-
-    nums = list(map(int, lines[0].split(',')))
-    target = int(lines[1])
-    result = two_sum(nums, target)
-    print(','.join(map(str, result)))
-
-
-if __name__ == "__main__":
-    solve()
-`;
-
-const twoSumJava = `import java.util.Arrays;
-import java.util.Scanner;
-import java.util.stream.Collectors;
-
-public class Main {
-    public static int[] twoSum(int[] nums, int target) {
-        // TODO: Implement your solution here
-        return new int[] {};
-    }
-
-    public static void main(String[] args) {
-        Scanner scanner = new Scanner(System.in);
-        if (!scanner.hasNextLine()) return;
-        String numsLine = scanner.nextLine().trim();
-        if (!scanner.hasNextLine()) return;
-        String targetLine = scanner.nextLine().trim();
-        scanner.close();
-
-        int[] nums = Arrays.stream(numsLine.split(","))
-                           .mapToInt(Integer::parseInt)
-                           .toArray();
-        int target = Integer.parseInt(targetLine);
-
-        int[] result = twoSum(nums, target);
-        System.out.println(Arrays.stream(result)
-                                 .mapToObj(String::valueOf)
-                                 .collect(Collectors.joining(",")));
-    }
-}
-`;
-
-const languageOptions = {
-  javascript: twoSumJs,
-  python: twoSumPy,
-  java: twoSumJava,
-};
-
-type Language = keyof typeof languageOptions;
+// Render `inline code` spans from the question description.
+const renderDescription = (text: string) =>
+  text.split('`').map((part, i) =>
+    i % 2 === 1 ? (
+      <code
+        key={i}
+        className="rounded bg-slate-800 px-1 py-0.5 font-mono text-[0.85em] text-sky-300"
+      >
+        {part}
+      </code>
+    ) : (
+      <React.Fragment key={i}>{part}</React.Fragment>
+    )
+  );
 
 interface TestCaseItem {
   name: string;
@@ -195,41 +110,77 @@ const CodingAssessmentPage: React.FC = () => {
     candidateId ? { id: candidateId } : 'skip'
   );
   const addCodingReport = useMutation(api.resume.addCodingReport);
+  const startCodingSession = useMutation(api.coding.startCodingSession);
+  const question = useQuery(
+    api.coding.getCodingQuestion,
+    candidateId ? { candidateId } : 'skip'
+  );
+
+  // Server-recorded start time, so reloading the page doesn't reset the clock.
+  const [session, setSession] = useState<{
+    startedAt: number;
+    timeLimitSeconds: number;
+    clockOffset: number;
+  } | null>(null);
+  const [showProblem, setShowProblem] = useState(true);
+
+  useEffect(() => {
+    if (!candidateId) return;
+    let cancelled = false;
+    startCodingSession({ candidateId })
+      .then(res => {
+        if (cancelled) return;
+        setSession({
+          startedAt: res.startedAt,
+          timeLimitSeconds: res.timeLimitSeconds,
+          clockOffset: res.serverNow - Date.now(),
+        });
+      })
+      .catch(error => {
+        console.error('Failed to start coding session:', error);
+        toast.error('Could not start the assessment. Please reload.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [candidateId, startCodingSession]);
 
   const [language, setLanguage] = useState<Language>('javascript');
   const [codeByLanguage, setCodeByLanguage] = useState<
     Record<Language, string>
-  >({
-    javascript: languageOptions.javascript,
-    python: languageOptions.python,
-    java: languageOptions.java,
-  });
+  >({ javascript: '', python: '', java: '' });
   const [output, setOutput] = useState<string[]>([]);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [assessmentTimer, setAssessmentTimer] = useState<number>(0);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isLocked, setIsLocked] = useState<boolean>(false);
-  const [assessmentStartTime] = useState<number>(() => Date.now());
+  const assessmentStartTime = session?.startedAt ?? 0;
+  const timeLimit = session?.timeLimitSeconds ?? TIME_LIMIT;
   const [warningCount, setWarningCount] = useState<number>(0);
   const [flagCount, setFlagCount] = useState<number>(0);
   const [recentEvents, setRecentEvents] = useState<AntiCheatEvent[]>([]);
 
-  const [testCases, setTestCases] = useState<TestCaseItem[]>([
-    {
-      name: 'Test Case 1',
-      input: '2,7,11,15\n9',
-      expectedOutput: '0,1',
-      status: 'pending',
-    },
-    {
-      name: 'Test Case 2',
-      input: '3,2,4\n6',
-      expectedOutput: '1,2',
-      status: 'pending',
-    },
-  ]);
+  const [testCases, setTestCases] = useState<TestCaseItem[]>([]);
+
+  // Load the assigned question's starter code and sample tests once.
+  const loadedQuestionRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!question || loadedQuestionRef.current === question._id) return;
+    loadedQuestionRef.current = question._id;
+    setCodeByLanguage({ ...question.starterCode });
+    setTestCases(
+      question.sampleTests.map((t, i) => ({
+        name: `Test Case ${i + 1}`,
+        input: t.input,
+        expectedOutput: t.expectedOutput,
+        status: 'pending' as const,
+      }))
+    );
+  }, [question]);
 
   const code = codeByLanguage[language];
+  const questionTitleRef = useRef<string | null>(null);
+  questionTitleRef.current = question?.title ?? null;
   const latestStateRef = useRef({
     isLocked,
     language,
@@ -259,6 +210,9 @@ const CodingAssessmentPage: React.FC = () => {
 
       const report = {
         candidateId,
+        questionId: loadedQuestionRef.current,
+        questionTitle: questionTitleRef.current,
+        startedAt: assessmentStartTime,
         completedAt: Date.now(),
         duration: Math.round((Date.now() - assessmentStartTime) / 1000),
         reason,
@@ -382,18 +336,21 @@ const CodingAssessmentPage: React.FC = () => {
   }, [isExtended, raiseFlag]);
 
   useEffect(() => {
-    if (isLocked) return;
-    const interval = setInterval(() => {
-      setAssessmentTimer(prev => {
-        if (prev >= TIME_LIMIT - 1) {
-          clearInterval(interval);
-          void endAssessment('TIME_UP');
-        }
-        return prev + 1;
-      });
-    }, 1000);
+    if (isLocked || !session) return;
+    const tick = () => {
+      const elapsed = Math.floor(
+        (Date.now() + session.clockOffset - session.startedAt) / 1000
+      );
+      setAssessmentTimer(elapsed);
+      if (elapsed >= session.timeLimitSeconds) {
+        clearInterval(interval);
+        void endAssessment('TIME_UP');
+      }
+    };
+    const interval = setInterval(tick, 1000);
+    tick();
     return () => clearInterval(interval);
-  }, [isLocked, endAssessment]);
+  }, [isLocked, session, endAssessment]);
 
   // Set while our own window.confirm() is open, since native dialogs blur the window.
   const suppressFocusLossRef = useRef(false);
@@ -540,16 +497,23 @@ const CodingAssessmentPage: React.FC = () => {
   };
 
   const formatTime = (seconds: number) => {
-    const remaining = Math.max(0, TIME_LIMIT - seconds);
+    const remaining = Math.max(0, timeLimit - seconds);
     return `${Math.floor(remaining / 60)
       .toString()
       .padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`;
   };
 
-  if (candidate === undefined) {
+  if (candidate === undefined || (candidate && question === undefined)) {
     return (
       <div className="flex h-screen items-center justify-center bg-slate-950">
         <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+  if (candidateId && candidate && question === null && session) {
+    return (
+      <div className="flex h-screen items-center justify-center bg-slate-950 text-red-400">
+        No coding questions are available. Please contact the recruiter.
       </div>
     );
   }
@@ -587,8 +551,16 @@ const CodingAssessmentPage: React.FC = () => {
           <div className="flex items-center space-x-3">
             <FileText className="h-5 w-5 text-slate-400" />
             <div>
-              <h1 className="text-lg font-semibold text-white">
-                Two Sum Problem
+              <h1 className="flex items-center gap-2 text-lg font-semibold text-white">
+                {question?.title ?? 'Loading question…'}
+                {question?.difficulty && (
+                  <Badge
+                    variant="outline"
+                    className="border-slate-600 text-xs text-slate-300"
+                  >
+                    {question.difficulty}
+                  </Badge>
+                )}
               </h1>
               <p className="text-sm text-slate-400">{candidate.name}</p>
             </div>
@@ -658,21 +630,42 @@ const CodingAssessmentPage: React.FC = () => {
       </Card>
 
       <div className="flex flex-1 overflow-hidden">
-        <div className="flex-1 border-r border-slate-800">
-          <Editor
-            height="100%"
-            language={language}
-            value={code}
-            onChange={handleEditorChange}
-            theme="vs-dark"
-            options={{
-              readOnly: isLocked,
-              fontSize: 14,
-              minimap: { enabled: false },
-              contextmenu: false,
-              dragAndDrop: false,
-            }}
-          />
+        <div className="flex flex-1 flex-col border-r border-slate-800">
+          {question && (
+            <div className="border-b border-slate-800 bg-slate-900">
+              <button
+                type="button"
+                onClick={() => setShowProblem(v => !v)}
+                className="flex w-full items-center justify-between px-4 py-2 text-left text-sm font-medium text-slate-200 hover:bg-slate-800/60"
+              >
+                <span>Problem statement</span>
+                <span className="text-xs text-slate-400">
+                  {showProblem ? 'Hide' : 'Show'}
+                </span>
+              </button>
+              {showProblem && (
+                <div className="max-h-56 overflow-auto px-4 pb-3 text-sm leading-relaxed whitespace-pre-wrap text-slate-300">
+                  {renderDescription(question.description)}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="min-h-0 flex-1">
+            <Editor
+              height="100%"
+              language={language}
+              value={code}
+              onChange={handleEditorChange}
+              theme="vs-dark"
+              options={{
+                readOnly: isLocked,
+                fontSize: 14,
+                minimap: { enabled: false },
+                contextmenu: false,
+                dragAndDrop: false,
+              }}
+            />
+          </div>
         </div>
 
         <div className="flex w-2/5 flex-col bg-slate-900">
