@@ -3,6 +3,7 @@
 import CandidateProfile, {
   type CodingReportData,
   type DashboardCandidate,
+  type McqReportData,
 } from '@/app/components/CandidateProfile';
 import IntegrityProctoringSection, {
   type InterviewSummaryData,
@@ -21,6 +22,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { api } from '@/convex/_generated/api';
 import { Doc } from '@/convex/_generated/dataModel';
+import { ROUND_META, type RoundType } from '@/lib/rounds';
 
 import { useMemo, useState } from 'react';
 
@@ -32,6 +34,7 @@ import {
   Clock,
   FilePlus2,
   Search,
+  Settings2,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -48,6 +51,12 @@ interface MappedCandidate {
   interviewSummary: InterviewSummaryData | null;
 }
 
+const DEFAULT_ROUNDS: { type: RoundType }[] = [
+  { type: 'resume' },
+  { type: 'coding' },
+  { type: 'interview' },
+];
+
 function mapCandidate(
   candidate: Doc<'candidates'>,
   jobMap: Map<string, Doc<'jobs'>>
@@ -60,6 +69,10 @@ function mapCandidate(
     candidate.interviewSummary
   );
   const job = jobMap.get(candidate.jobId);
+  const mcq = safeJsonParse<McqReportData>(candidate.mcqReport);
+  const rounds = (candidate.rounds ?? job?.rounds ?? DEFAULT_ROUNDS).map(
+    r => r.type
+  );
 
   const testCases = Array.isArray(codingReport?.testCases)
     ? codingReport.testCases
@@ -133,6 +146,8 @@ function mapCandidate(
       interviewSummaryText: interviewSummary?.summary ?? null,
       interviewTranscript: interviewSummary?.transcript ?? null,
       interviewDurationMinutes: interviewSummary?.duration ?? null,
+      rounds,
+      mcq,
       appliedDate: new Date(candidate._creationTime).toISOString(),
       status,
     },
@@ -272,6 +287,45 @@ export default function RecruiterDashboard() {
         </Card>
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle>Jobs & interview rounds</CardTitle>
+          <CardDescription>
+            The rounds each job&apos;s candidates go through, in order.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {jobs.map(job => (
+            <div
+              key={job._id}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+            >
+              <div className="space-y-1.5">
+                <p className="font-medium">{job.title}</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {(job.rounds ?? DEFAULT_ROUNDS).map((r, i) => (
+                    <Badge key={r.type} variant="secondary">
+                      {i + 1}. {ROUND_META[r.type].label}
+                    </Badge>
+                  ))}
+                  {!job.rounds && (
+                    <span className="text-muted-foreground text-xs">
+                      (default)
+                    </span>
+                  )}
+                </div>
+              </div>
+              <Link href={`/recruiter/jobs/${job._id}/rounds`}>
+                <Button variant="outline" size="sm">
+                  <Settings2 className="mr-2 h-4 w-4" />
+                  Configure rounds
+                </Button>
+              </Link>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-1">
           <Card>
@@ -328,6 +382,11 @@ export default function RecruiterDashboard() {
                                   ? `${candidate.resumeScore}%`
                                   : 'Pending'}
                               </span>
+                              {candidate.mcq && (
+                                <span className="text-muted-foreground text-xs">
+                                  MCQ: {candidate.mcq.score}%
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>

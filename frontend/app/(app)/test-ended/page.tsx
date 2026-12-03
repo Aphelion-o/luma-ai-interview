@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/card';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
+import { nextRoundPath } from '@/lib/rounds';
 
 import React from 'react';
 
@@ -17,12 +18,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 
 import { useQuery } from 'convex/react';
 import {
+  ArrowRight,
   CheckCircle,
   Clock,
   FileText,
   Home,
   Loader2,
-  Mic,
   XCircle,
 } from 'lucide-react';
 
@@ -101,7 +102,7 @@ const TestEndedPage: React.FC = () => {
 
   const handleNextStep = () => {
     if (!candidateId) return;
-    router.push(`/interview?candidateId=${candidateId}`);
+    router.push(nextRoundPath('coding', candidateId));
   };
 
   if (candidate === undefined) {
@@ -189,16 +190,16 @@ const TestEndedPage: React.FC = () => {
         {status !== 'VIOLATIONS' && (
           <div className="mt-8 text-center">
             <p className="mb-4 text-slate-300">
-              Congratulations on completing the coding assessment. The final
-              step is a short, automated interview.
+              Congratulations on completing the coding assessment. Continue to
+              your next round.
             </p>
             <Button
               onClick={handleNextStep}
               size="lg"
               className="bg-blue-600 hover:bg-blue-700"
             >
-              <Mic className="mr-2 h-5 w-5" />
-              Proceed to Interview
+              <ArrowRight className="mr-2 h-5 w-5" />
+              Continue
             </Button>
           </div>
         )}

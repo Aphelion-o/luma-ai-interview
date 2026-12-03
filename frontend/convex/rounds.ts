@@ -112,7 +112,11 @@ export const getCandidateRounds = query({
 
 interface Suggestion {
   rounds: { type: string; reason: string }[];
-  mcq?: { questionCount?: number; timeLimitMinutes?: number; passMark?: number };
+  mcq?: {
+    questionCount?: number;
+    timeLimitMinutes?: number;
+    passMark?: number;
+  };
 }
 
 const SUGGESTABLE: RoundType[] = ['mcq', 'coding', 'interview'];

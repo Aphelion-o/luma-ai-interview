@@ -55,7 +55,9 @@ async function callModel<T>(
 
   if (!response.ok) {
     const body = await response.text().catch(() => '');
-    throw new Error(`Gemini ${model} error ${response.status}: ${body.slice(0, 300)}`);
+    throw new Error(
+      `Gemini ${model} error ${response.status}: ${body.slice(0, 300)}`
+    );
   }
 
   const data = (await response.json()) as {

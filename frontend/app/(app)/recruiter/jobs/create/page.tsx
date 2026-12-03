@@ -19,15 +19,15 @@ export default function CreateJobPage() {
     setIsLoading(true);
 
     try {
-      await createJob({
+      const jobId = await createJob({
         title: formData.title,
         description: formData.description,
         requirements: formData.requirements,
         resumeThreshold: formData.resumeThreshold,
       });
 
-      toast.success('Job opening created successfully.');
-      router.push('/recruiter/dashboard');
+      toast.success('Job opening created. Now pick its interview rounds.');
+      router.push(`/recruiter/jobs/${jobId}/rounds`);
     } catch (error) {
       console.error('Error creating job:', error);
       toast.error(

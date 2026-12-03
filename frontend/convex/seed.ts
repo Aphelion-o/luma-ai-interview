@@ -23,10 +23,14 @@ const PIPELINES: (Round[] | undefined)[] = [
     {
       type: 'mcq',
       mcq: MCQ,
-      reason: 'Quick check of React, TypeScript and web fundamentals at volume.',
+      reason:
+        'Quick check of React, TypeScript and web fundamentals at volume.',
     },
     { type: 'coding', reason: 'Builds UI logic daily, so test real code.' },
-    { type: 'interview', reason: 'Senior role: probe ownership and mentoring.' },
+    {
+      type: 'interview',
+      reason: 'Senior role: probe ownership and mentoring.',
+    },
   ],
   [
     { type: 'resume' },
@@ -371,7 +375,10 @@ function mcqResult(c: DemoCandidate, index: number) {
   const total = mcq.questionCount;
   const correctCount = Math.max(
     1,
-    Math.min(total, Math.round((total * (c.score - 10 + (index % 3) * 8)) / 100))
+    Math.min(
+      total,
+      Math.round((total * (c.score - 10 + (index % 3) * 8)) / 100)
+    )
   );
   const score = Math.round((correctCount / total) * 100);
   return {

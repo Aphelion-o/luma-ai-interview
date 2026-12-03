@@ -5,12 +5,12 @@ import { ConvexError, Infer, v } from 'convex/values';
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
 import {
+  QueryCtx,
   internalAction,
   internalMutation,
   internalQuery,
   mutation,
   query,
-  QueryCtx,
 } from './_generated/server';
 import { generateJson } from './gemini';
 import { DEFAULT_MCQ_SETTINGS, roundsForCandidate } from './rounds';
@@ -23,7 +23,8 @@ const GRACE_PERIOD_MS = 30_000;
 // Used when Gemini is unavailable so the round never dead-ends in a demo.
 const FALLBACK_QUESTIONS: McqQuestion[] = [
   {
-    prompt: 'What is the time complexity of looking up a key in a hash map on average?',
+    prompt:
+      'What is the time complexity of looking up a key in a hash map on average?',
     options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
     multi: false,
     correct: [0],
@@ -56,8 +57,14 @@ const FALLBACK_QUESTIONS: McqQuestion[] = [
     skill: 'Databases',
   },
   {
-    prompt: 'Which of these are valid ways to avoid race conditions on shared state?',
-    options: ['Mutex / lock', 'Atomic operations', 'Adding more threads', 'Immutable data'],
+    prompt:
+      'Which of these are valid ways to avoid race conditions on shared state?',
+    options: [
+      'Mutex / lock',
+      'Atomic operations',
+      'Adding more threads',
+      'Immutable data',
+    ],
     multi: true,
     correct: [0, 1, 3],
     skill: 'Concurrency',
@@ -141,7 +148,9 @@ function shuffleOptions(q: McqQuestion): McqQuestion {
     ...q,
     options: order.map(i => q.options[i]),
     correct: order
-      .map((oldIndex, newIndex) => (q.correct.includes(oldIndex) ? newIndex : -1))
+      .map((oldIndex, newIndex) =>
+        q.correct.includes(oldIndex) ? newIndex : -1
+      )
       .filter(i => i >= 0),
   };
 }
@@ -368,7 +377,9 @@ export const submit = mutation({
     const answers = attempt.questions.map(
       (_, i) => args.answers[i]?.filter(Number.isInteger) ?? []
     );
-    const points = attempt.questions.map((q, i) => scoreQuestion(q, answers[i]));
+    const points = attempt.questions.map((q, i) =>
+      scoreQuestion(q, answers[i])
+    );
     const total = attempt.questions.length;
     const sum = points.reduce((a, b) => a + b, 0);
     const score = total > 0 ? Math.round((sum / total) * 100) : 0;
