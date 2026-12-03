@@ -12,6 +12,8 @@ const API_KEY = process.env.LIVEKIT_API_KEY;
 const API_SECRET = process.env.LIVEKIT_API_SECRET;
 const LIVEKIT_URL = process.env.LIVEKIT_URL;
 
+const VOICE_MODES = ['gemini', 'elevenlabs', 'cartesia'];
+
 // don't cache the results
 export const revalidate = 0;
 
@@ -39,6 +41,10 @@ export async function POST(req: Request) {
     const agentName: string = body?.room_config?.agents?.[0]?.agent_name;
     const candidateId: string | undefined = body?.candidateId;
     const candidateName: string | undefined = body?.participantName;
+    // Interviewer voice for A/B demos; the agent falls back to gemini if unset.
+    const voiceMode: string | undefined = VOICE_MODES.includes(body?.voiceMode)
+      ? body.voiceMode
+      : undefined;
 
     // Generate participant token
     const participantName = candidateName ?? 'Guest';
@@ -52,8 +58,8 @@ export async function POST(req: Request) {
       name: participantName,
     };
 
-    if (candidateId) {
-      userInfo.metadata = JSON.stringify({ candidateId });
+    if (candidateId || voiceMode) {
+      userInfo.metadata = JSON.stringify({ candidateId, voiceMode });
     }
 
     const participantToken = await createParticipantToken(

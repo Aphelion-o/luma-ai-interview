@@ -1,6 +1,47 @@
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
+import { useSyncExternalStore } from 'react';
+
+const VOICE_OPTIONS = [
+  { value: 'gemini', label: 'Gemini Live (default)' },
+  { value: 'elevenlabs', label: 'ElevenLabs' },
+  { value: 'cartesia', label: 'Cartesia' },
+];
+
+// A/B demo picker, only shown when the URL already has ?voice=...
+// Changing it reloads with the new param so a fresh token carries it.
+function VoiceModePicker() {
+  const voice = useSyncExternalStore(
+    () => () => {},
+    () => new URLSearchParams(window.location.search).get('voice'),
+    () => null
+  );
+  if (voice === null) {
+    return null;
+  }
+  return (
+    <label className="text-fg1 mt-4 flex items-center gap-2 font-mono text-xs">
+      Voice
+      <select
+        value={voice}
+        onChange={e => {
+          const url = new URL(window.location.href);
+          url.searchParams.set('voice', e.target.value);
+          window.location.assign(url.toString());
+        }}
+        className="bg-background text-fg1 rounded border px-2 py-1"
+      >
+        {VOICE_OPTIONS.map(o => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 interface WelcomeProps {
   disabled: boolean;
   startButtonText: string;
@@ -47,6 +88,7 @@ export const Welcome = ({
       >
         {startButtonText}
       </Button>
+      <VoiceModePicker />
     </section>
   );
 };
