@@ -223,7 +223,22 @@ function CopilotWorkspace({
         />
       </div>
       <div className={tab === 'live' ? '' : 'hidden'}>
-        <LivePanel session={session} brief={brief} onEnd={endInterview} />
+        <LivePanel
+          session={{
+            ...session,
+            // A new interview starts with a blank scorecard.
+            startDemo: () => {
+              setScorecard(null);
+              session.startDemo();
+            },
+            startLive: () => {
+              setScorecard(null);
+              return session.startLive();
+            },
+          }}
+          brief={brief}
+          onEnd={endInterview}
+        />
       </div>
       <div className={tab === 'scorecard' ? '' : 'hidden'}>
         <ScorecardPanel

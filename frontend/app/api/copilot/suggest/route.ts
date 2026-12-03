@@ -101,6 +101,7 @@ export async function POST(req: Request) {
   const contextText = contextToPrompt(context);
   const transcriptText = transcript.join('\n');
 
+  const startedAt = Date.now();
   let reply: ModelReply;
   let model: string;
   try {
@@ -109,7 +110,8 @@ export async function POST(req: Request) {
       system: SYSTEM,
       thinking: 'low',
       temperature: 0.3,
-      timeoutMs: 15_000,
+      timeoutMs: 12_000,
+      race: true,
       parts: [
         {
           text: [
@@ -130,6 +132,8 @@ export async function POST(req: Request) {
   const ids = new Set(competencies.map(c => c.id));
   const haystack = `${contextText}\n${transcriptText}`;
   let blocked = 0;
+  let duplicates = 0;
+  let ungrounded = 0;
   const kept: SuggestResponse['suggestions'] = [];
 
   for (const item of asArray(reply.suggestions)) {
@@ -149,10 +153,14 @@ export async function POST(req: Request) {
       alreadyAsked.some(q => similarity(q, suggestion) > DUPLICATE_THRESHOLD) ||
       kept.some(k => similarity(k.suggestion, suggestion) > DUPLICATE_THRESHOLD)
     ) {
+      duplicates++;
       continue;
     }
     // Grounding: the evidence quote must actually appear in the inputs.
-    if (!evidence || !isGrounded(evidence, haystack)) continue;
+    if (!evidence || !isGrounded(evidence, haystack)) {
+      ungrounded++;
+      continue;
+    }
 
     const source = asString(o.source) as GroundingSource;
     const competencyId = asString(o.competencyId, 60);
@@ -180,11 +188,16 @@ export async function POST(req: Request) {
     })
     .filter(c => ids.has(c.competencyId) && !protectedTopic(c.evidence));
 
+  const latencyMs = Date.now() - startedAt;
+  console.info(
+    `[copilot] suggest ${model} ${latencyMs}ms: kept ${kept.length}, duplicate ${duplicates}, ungrounded ${ungrounded}, blocked ${blocked}`
+  );
   const response: SuggestResponse = {
     suggestions: kept,
     coverage,
     blocked,
     model,
+    latencyMs,
   };
   return NextResponse.json(response);
 }

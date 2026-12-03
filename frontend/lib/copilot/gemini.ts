@@ -63,6 +63,11 @@ interface CallOptions {
   temperature?: number;
   /** Retry overloaded models once after a short pause (default true). */
   retryOverloaded?: boolean;
+  /**
+   * Live path: call every model at once and keep the first good answer.
+   * Doubles cost on a cheap tier but hides one model being overloaded.
+   */
+  race?: boolean;
 }
 
 export class GeminiError extends Error {
@@ -79,7 +84,8 @@ const RETRYABLE = new Set([404, 408, 429, 500, 502, 503, 504]);
 async function callModel(
   model: string,
   key: string,
-  opts: CallOptions
+  opts: CallOptions,
+  cancel?: AbortSignal
 ): Promise<string> {
   const generationConfig: Record<string, unknown> = {
     temperature: opts.temperature ?? 0.4,
@@ -101,7 +107,9 @@ async function callModel(
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
+    signal: cancel
+      ? AbortSignal.any([cancel, AbortSignal.timeout(opts.timeoutMs ?? 30_000)])
+      : AbortSignal.timeout(opts.timeoutMs ?? 30_000),
   });
 
   const data = (await res.json().catch(() => null)) as {
@@ -131,6 +139,7 @@ export async function generate(
 ): Promise<{ text: string; model: string }> {
   const key = geminiKey();
   if (!key) throw new GeminiError('GEMINI_API_KEY is not configured', 500);
+  if (opts.race) return raceModels(key, opts);
 
   let lastError: unknown = null;
   // Overload (503) is usually momentary: after one full pass, retry once the
@@ -164,6 +173,47 @@ export async function generate(
         outOfQuota.add(model);
       }
       if (!retryable) break;
+    }
+  }
+  if (lastError instanceof GeminiError) throw lastError;
+  throw new GeminiError(
+    lastError instanceof Error ? lastError.message : 'All models failed',
+    502
+  );
+}
+
+async function raceModels(
+  key: string,
+  opts: CallOptions
+): Promise<{ text: string; model: string }> {
+  const rounds = opts.retryOverloaded === false ? 1 : 2;
+  let lastError: unknown = null;
+  for (let round = 0; round < rounds; round++) {
+    if (round > 0) await new Promise(r => setTimeout(r, 800));
+    const cancel = new AbortController();
+    try {
+      const winner = await Promise.any(
+        opts.models.map(async model => {
+          try {
+            return {
+              text: await callModel(model, key, opts, cancel.signal),
+              model,
+            };
+          } catch (err) {
+            if (!cancel.signal.aborted) {
+              console.warn(
+                `[copilot] ${model} failed:`,
+                err instanceof Error ? err.message.slice(0, 160) : err
+              );
+            }
+            throw err;
+          }
+        })
+      );
+      cancel.abort(); // stop the slower calls
+      return winner;
+    } catch (err) {
+      lastError = err instanceof AggregateError ? err.errors[0] : err;
     }
   }
   if (lastError instanceof GeminiError) throw lastError;

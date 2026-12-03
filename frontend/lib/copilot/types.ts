@@ -69,6 +69,7 @@ export interface Suggestion {
   evidence: string;
   forTurnId: string;
   status: 'new' | 'used' | 'dismissed';
+  latencyMs?: number;
 }
 
 export type CoverageStatus = 'open' | 'probed' | 'evidenced';
@@ -87,6 +88,7 @@ export interface SuggestResponse {
   }[];
   blocked: number;
   model: string;
+  latencyMs: number;
 }
 
 export interface ScorecardRating {

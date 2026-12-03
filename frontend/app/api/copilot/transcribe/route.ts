@@ -43,7 +43,8 @@ export async function POST(req: Request) {
     const { text, model } = await generate({
       models: TRANSCRIBE_MODELS(),
       temperature: 0,
-      timeoutMs: 12_000,
+      timeoutMs: 10_000,
+      race: true,
       parts: [
         { inline_data: { mime_type: mimeType.replace('x-wav', 'wav'), data } },
         { text: PROMPT },

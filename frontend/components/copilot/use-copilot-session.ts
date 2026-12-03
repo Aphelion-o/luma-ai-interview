@@ -23,6 +23,7 @@ export type SessionMode = 'idle' | 'live' | 'demo' | 'ended';
 const MIN_CANDIDATE_WORDS = 8;
 const LIVE_COOLDOWN_MS = 6_000;
 const MERGE_GAP_SECONDS = 2.5;
+const DEMO_MAX_WAIT_MS = 25_000;
 
 function wordCount(text: string) {
   return text.trim().split(/\s+/).filter(Boolean).length;
@@ -81,6 +82,8 @@ export function useCopilotSession(
   const briefRef = useRef(brief);
   const pausedRef = useRef(false);
   const demoIndexRef = useRef(0);
+  const idleWaitersRef = useRef<(() => void)[]>([]);
+  const demoGenerationRef = useRef(0);
 
   useEffect(() => {
     contextRef.current = context;
@@ -167,6 +170,7 @@ export function useCopilotSession(
           const stamp = Date.now();
           const fresh: Suggestion[] = res.suggestions.map((s, i) => ({
             ...s,
+            latencyMs: res.latencyMs,
             id: `sug_${stamp}_${i}`,
             forTurnId,
             status: 'new',
@@ -188,6 +192,10 @@ export function useCopilotSession(
         pendingTurnRef.current = null;
         if (pending && modeRef.current !== 'ended') {
           void requestSuggestions(pending);
+        } else {
+          const waiters = idleWaitersRef.current;
+          idleWaitersRef.current = [];
+          waiters.forEach(resolve => resolve());
         }
       }
     },
@@ -265,6 +273,17 @@ export function useCopilotSession(
 
   // ---- Demo replay -------------------------------------------------------
 
+  /** Resolves once no suggestion call is running (or after maxMs). */
+  const waitForSuggestions = (maxMs: number) =>
+    new Promise<void>(resolve => {
+      if (!inFlightRef.current && !pendingTurnRef.current) return resolve();
+      const timer = setTimeout(resolve, maxMs);
+      idleWaitersRef.current.push(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+
   const stopDemoTimer = () => {
     if (demoTimerRef.current) clearTimeout(demoTimerRef.current);
     demoTimerRef.current = null;
@@ -273,16 +292,30 @@ export function useCopilotSession(
   const playDemoFrom = useCallback(
     (index: number, speed: number) => {
       stopDemoTimer();
+      // A newer replay (e.g. after pause/resume) supersedes this one.
+      const generation = ++demoGenerationRef.current;
       const step = (i: number) => {
         if (i >= DEMO_SCRIPT.length) return;
         const line = DEMO_SCRIPT[i];
         demoTimerRef.current = setTimeout(
-          () => {
+          async () => {
             addTurn(line.speaker, line.text, demoClockRef.current);
             // Advance the fake meeting clock at real speaking pace.
             demoClockRef.current += demoLineDurationMs(line.text, 1) / 1000 + 2;
             demoIndexRef.current = i + 1;
             setDemoIndex(i + 1);
+            // Like a real interviewer glancing at the panel: let the copilot
+            // answer each candidate turn before the next question.
+            if (line.speaker === 'Candidate') {
+              await waitForSuggestions(DEMO_MAX_WAIT_MS);
+            }
+            if (
+              generation !== demoGenerationRef.current ||
+              modeRef.current !== 'demo' ||
+              pausedRef.current
+            ) {
+              return;
+            }
             step(i + 1);
           },
           demoLineDurationMs(line.text, speed)

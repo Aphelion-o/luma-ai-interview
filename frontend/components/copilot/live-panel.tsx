@@ -125,6 +125,11 @@ function SuggestionCard({
         </p>
       )}
       <Evidence source={suggestion.source} quote={suggestion.evidence} />
+      {suggestion.latencyMs !== undefined && (
+        <p className="text-muted-foreground mt-2 text-right text-[10px]">
+          {(suggestion.latencyMs / 1000).toFixed(1)}s after the answer
+        </p>
+      )}
     </div>
   );
 }

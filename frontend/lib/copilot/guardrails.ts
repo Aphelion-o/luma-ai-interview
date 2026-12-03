@@ -74,6 +74,10 @@ function tokens(text: string): Set<string> {
 
 const STOPWORDS = new Set([
   'the',
+  'she',
+  'her',
+  'his',
+  'him',
   'and',
   'for',
   'you',
