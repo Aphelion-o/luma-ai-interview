@@ -2,7 +2,7 @@ import { v } from 'convex/values';
 
 import { internalMutation, mutation, query } from './_generated/server';
 
-const CODING_TIME_LIMIT_SECONDS = 1800;
+export const CODING_TIME_LIMIT_SECONDS = 1800;
 
 interface TestCaseSpec {
   input: string;

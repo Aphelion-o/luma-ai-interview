@@ -185,6 +185,19 @@ export const addCodingReport = mutation({
     report: v.string(),
   },
   handler: async (ctx, { candidateId, report }) => {
+    const candidate = await ctx.db.get(candidateId);
+    if (candidate?.codingReport) {
+      try {
+        const existing = JSON.parse(candidate.codingReport) as {
+          grading?: { source?: string };
+        };
+        if (existing?.grading?.source === 'server') {
+          return;
+        }
+      } catch {
+        // Ignore malformed legacy codingReport and allow overwrite.
+      }
+    }
     await ctx.db.patch(candidateId, {
       codingReport: report,
     });

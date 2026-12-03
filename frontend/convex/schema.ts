@@ -27,12 +27,17 @@ export default defineSchema({
 
   codingSubmissions: defineTable({
     candidateId: v.id('candidates'),
-    questionId: v.string(),
+    questionId: v.id('questions'),
     code: v.string(),
     language: v.string(),
-    status: v.string(),
-    score: v.number(),
-  }),
+    reason: v.string(),
+    passed: v.number(),
+    total: v.number(),
+    score: v.number(), // 0-100
+    results: v.string(), // JSON
+    submittedAt: v.number(),
+    late: v.boolean(),
+  }).index('by_candidate', ['candidateId']),
 
   interviewSessions: defineTable({
     candidateId: v.id('candidates'),
