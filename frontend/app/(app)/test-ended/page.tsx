@@ -31,10 +31,15 @@ interface CodingReport {
   completedAt: number;
   duration: number;
   reason: 'SUBMITTED' | 'TIME_UP' | 'VIOLATIONS' | 'SYSTEM_ERROR';
-  testCases: {
+  testCases?: {
     name: string;
     status: 'passed' | 'failed' | 'pending';
+    hidden?: boolean;
   }[];
+  grading?: {
+    source?: 'server' | 'unavailable';
+    late?: boolean;
+  };
   warningCount: number;
 }
 
@@ -134,10 +139,6 @@ const TestEndedPage: React.FC = () => {
 
   const statusInfo = getStatusInfo(status);
   const StatusIcon = statusInfo.icon;
-  const passedTestCases = report.testCases.filter(
-    tc => tc.status === 'passed'
-  ).length;
-  const totalTestCases = report.testCases.length;
 
   const getVariantClasses = (variant: string) => {
     switch (variant) {
@@ -167,26 +168,20 @@ const TestEndedPage: React.FC = () => {
 
         <Card className="border-slate-800 bg-slate-900">
           <CardHeader>
-            <CardTitle className="text-white">Assessment Summary</CardTitle>
+            <CardTitle className="text-white">Submission Status</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            <div className="rounded-lg bg-slate-800 p-4 text-center">
-              <div className="text-3xl font-bold text-white">
-                {totalTestCases}
-              </div>
-              <div className="text-sm text-slate-400">Total Test Cases</div>
-            </div>
-            <div className="rounded-lg bg-green-800/50 p-4 text-center">
-              <div className="text-3xl font-bold text-green-400">
-                {passedTestCases}
-              </div>
-              <div className="text-sm text-green-400/80">Passed</div>
-            </div>
-            <div className="rounded-lg bg-red-800/50 p-4 text-center">
-              <div className="text-3xl font-bold text-red-400">
-                {totalTestCases - passedTestCases}
-              </div>
-              <div className="text-sm text-red-400/80">Failed</div>
+          <CardContent>
+            <div className="flex items-center gap-3 rounded-lg bg-slate-800/80 p-4 text-slate-200">
+              {status === 'VIOLATIONS' ? (
+                <FileText className="h-5 w-5 shrink-0 text-slate-300" />
+              ) : (
+                <CheckCircle className="h-5 w-5 shrink-0 text-green-400" />
+              )}
+              <p className="text-sm">
+                {report.grading?.source === 'server'
+                  ? 'Your submission has been received and graded. Results have been recorded for the recruiting team.'
+                  : 'Your submission has been received and recorded for review by the recruiting team.'}
+              </p>
             </div>
           </CardContent>
         </Card>

@@ -189,7 +189,6 @@ const CodingAssessmentPage: React.FC = () => {
 
   const code = codeByLanguage[language];
   const questionTitleRef = useRef<string | null>(null);
-  questionTitleRef.current = question?.title ?? null;
   const latestStateRef = useRef({
     isLocked,
     language,
@@ -200,12 +199,13 @@ const CodingAssessmentPage: React.FC = () => {
   });
 
   useEffect(() => {
+    questionTitleRef.current = question?.title ?? null;
     latestStateRef.current.isLocked = isLocked;
     latestStateRef.current.language = language;
     latestStateRef.current.code = code;
     latestStateRef.current.testCases = testCases;
     latestStateRef.current.warningCount = warningCount;
-  }, [isLocked, language, code, testCases, warningCount]);
+  }, [question?.title, isLocked, language, code, testCases, warningCount]);
 
   const endAssessment = useCallback(
     async (
@@ -217,7 +217,10 @@ const CodingAssessmentPage: React.FC = () => {
       setIsLocked(true);
       setIsSubmitting(true);
 
-      const report = {
+      const { language: currentLanguage, code: currentCode } =
+        latestStateRef.current;
+
+      const clientReport = {
         candidateId,
         questionId: loadedQuestionRef.current,
         questionTitle: questionTitleRef.current,
@@ -225,27 +228,91 @@ const CodingAssessmentPage: React.FC = () => {
         completedAt: Date.now(),
         duration: Math.round((Date.now() - assessmentStartTime) / 1000),
         reason,
-        code: latestStateRef.current.code,
-        language: latestStateRef.current.language,
-        testCases: latestStateRef.current.testCases,
+        code: currentCode,
+        language: currentLanguage,
         antiCheatEvents: latestStateRef.current.antiCheatEvents,
         warningCount:
           overrideWarningCount ?? latestStateRef.current.warningCount,
       };
 
-      try {
-        await addCodingReport({ candidateId, report: JSON.stringify(report) });
+      const finishAndNavigate = async () => {
         if (document.fullscreenElement) {
           await document.exitFullscreen().catch(() => undefined);
         }
         router.push(`/test-ended?status=${reason}&candidateId=${candidateId}`);
+      };
+
+      try {
+        const response = await fetch('/api/coding/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            candidateId,
+            language: currentLanguage,
+            code: currentCode,
+            reason,
+            clientReport,
+          }),
+        });
+
+        if (response.ok || response.status === 409) {
+          await finishAndNavigate();
+          return;
+        }
+
+        const payload = (await response.json().catch(() => ({}))) as {
+          message?: string;
+        };
+        const errorMessage =
+          payload?.message ||
+          `Submission failed (${response.status}). Please try again.`;
+
+        if (reason === 'SUBMITTED') {
+          toast.error(errorMessage);
+          latestStateRef.current.isLocked = false;
+          setIsSubmitting(false);
+          setIsLocked(false);
+          return;
+        }
+
+        console.error(
+          'Server grading failed during auto-ending, falling back to addCodingReport:',
+          errorMessage
+        );
       } catch (error) {
-        console.error('Failed to submit assessment report:', error);
-        toast.error('Failed to submit assessment report. Please try again.');
-        latestStateRef.current.isLocked = false;
-        setIsSubmitting(false);
-        setIsLocked(false);
+        if (reason === 'SUBMITTED') {
+          console.error('Failed to submit assessment:', error);
+          toast.error(
+            error instanceof Error
+              ? error.message
+              : 'Failed to submit assessment. Please try again.'
+          );
+          latestStateRef.current.isLocked = false;
+          setIsSubmitting(false);
+          setIsLocked(false);
+          return;
+        }
+        console.error(
+          'Server submit error during auto-ending, falling back to addCodingReport:',
+          error
+        );
       }
+
+      // Auto-endings fall back to the client mutation so the candidate is never stuck.
+      const fallbackReport = {
+        ...clientReport,
+        testCases: latestStateRef.current.testCases,
+        grading: { source: 'unavailable' as const },
+      };
+      try {
+        await addCodingReport({
+          candidateId,
+          report: JSON.stringify(fallbackReport),
+        });
+      } catch (fallbackError) {
+        console.error('Fallback addCodingReport failed:', fallbackError);
+      }
+      await finishAndNavigate();
     },
     [candidateId, assessmentStartTime, addCodingReport, router]
   );
@@ -524,7 +591,7 @@ const CodingAssessmentPage: React.FC = () => {
     if (isLocked) return;
     suppressFocusLossRef.current = true;
     const confirmed = window.confirm(
-      'Are you sure you want to submit your assessment?'
+      'Are you sure you want to submit your assessment? Your code will be checked against hidden test cases.'
     );
     // The blur from the dialog can arrive just after it closes.
     setTimeout(() => {
@@ -573,7 +640,7 @@ const CodingAssessmentPage: React.FC = () => {
             <CardContent className="mt-4">
               <p className="mb-6 text-slate-400">
                 {isSubmitting
-                  ? 'Submitting your report...'
+                  ? 'Grading against hidden tests…'
                   : 'Your session has been locked due to policy violations.'}
               </p>
               {isSubmitting && (
@@ -659,8 +726,17 @@ const CodingAssessmentPage: React.FC = () => {
               size="sm"
               variant="secondary"
             >
-              <Send className="mr-2 h-4 w-4" />
-              Submit
+              {isSubmitting ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Grading against hidden tests…
+                </>
+              ) : (
+                <>
+                  <Send className="mr-2 h-4 w-4" />
+                  Submit
+                </>
+              )}
             </Button>
           </div>
         </CardContent>

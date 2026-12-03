@@ -1,10 +1,10 @@
 'use client';
 
 import CandidateProfile, {
+  type CodingReportData,
   type DashboardCandidate,
 } from '@/app/components/CandidateProfile';
 import IntegrityProctoringSection, {
-  type CodingReportData,
   type InterviewSummaryData,
   computeOverallProctoringStatus,
   safeJsonParse,
@@ -61,12 +61,41 @@ function mapCandidate(
   );
   const job = jobMap.get(candidate.jobId);
 
-  const testCases = codingReport?.testCases ?? [];
+  const testCases = Array.isArray(codingReport?.testCases)
+    ? codingReport.testCases
+    : [];
   const passedTests = testCases.filter(tc => tc.status === 'passed').length;
-  const codingPassRate =
-    testCases.length > 0
-      ? Math.round((passedTests / testCases.length) * 100)
-      : null;
+  const grading = codingReport?.grading ?? null;
+
+  let codingPassRate: number | null = null;
+  let codingSummaryText: string | null = null;
+
+  if (codingReport) {
+    const lang = codingReport.language ?? 'N/A';
+    if (grading?.source === 'server') {
+      const passed = grading.passed ?? passedTests;
+      const total = grading.total ?? testCases.length;
+      codingPassRate =
+        typeof grading.score === 'number'
+          ? grading.score
+          : total > 0
+            ? Math.round((passed / total) * 100)
+            : null;
+      const hiddenSummary =
+        typeof grading.hiddenTotal === 'number' && grading.hiddenTotal > 0
+          ? ` (hidden ${grading.hiddenPassed ?? 0}/${grading.hiddenTotal})`
+          : '';
+      codingSummaryText = `${passed}/${total} tests passed${hiddenSummary} · ${lang}`;
+    } else if (grading?.source === 'unavailable') {
+      codingSummaryText =
+        testCases.length > 0
+          ? `${passedTests}/${testCases.length} sample tests · ${lang}`
+          : `Submitted · ${lang}`;
+    } else if (testCases.length > 0) {
+      codingPassRate = Math.round((passedTests / testCases.length) * 100);
+      codingSummaryText = `${passedTests}/${testCases.length} tests passed · ${lang}`;
+    }
+  }
 
   const { status: proctoringStatus, totalIssues } =
     computeOverallProctoringStatus(codingReport, interviewSummary);
@@ -91,11 +120,11 @@ function mapCandidate(
       resumeScore: candidate.resumeScore ?? null,
       resumeSummaryText: resumeSummary?.summary ?? null,
       resumeReasoning: resumeSummary?.reasoning ?? null,
+      hasCodingReport: codingReport !== null,
       codingPassRate,
-      codingSummaryText:
-        codingReport && testCases.length > 0
-          ? `${passedTests}/${testCases.length} test cases passed (${codingReport.language ?? 'N/A'})`
-          : null,
+      codingSummaryText,
+      codingGrading: grading,
+      codingTestCases: testCases,
       proctoringLogs: {
         violations: totalIssues,
         durationSeconds: codingReport?.duration ?? 0,

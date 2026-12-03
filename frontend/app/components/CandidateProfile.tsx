@@ -1,5 +1,6 @@
 'use client';
 
+import type { CodingReportData as BaseCodingReportData } from '@/components/recruiter/IntegrityProctoringSection';
 import { Badge } from '@/components/ui/badge';
 import {
   Card,
@@ -28,6 +29,33 @@ import {
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+export interface CodingReportTestCase {
+  name: string;
+  input?: string;
+  expectedOutput?: string;
+  hidden?: boolean;
+  status: string;
+}
+
+export interface CodingReportGrading {
+  source: 'server' | 'unavailable';
+  passed?: number;
+  total?: number;
+  score?: number;
+  samplePassed?: number;
+  sampleTotal?: number;
+  hiddenPassed?: number;
+  hiddenTotal?: number;
+  gradedAt?: number;
+  late?: boolean;
+  submissionId?: string;
+}
+
+export interface CodingReportData extends BaseCodingReportData {
+  testCases?: CodingReportTestCase[];
+  grading?: CodingReportGrading;
+}
+
 export interface DashboardCandidate {
   id: string;
   name: string;
@@ -38,8 +66,11 @@ export interface DashboardCandidate {
   resumeScore: number | null;
   resumeSummaryText: string | null;
   resumeReasoning: string | null;
+  hasCodingReport: boolean;
   codingPassRate: number | null;
   codingSummaryText: string | null;
+  codingGrading: CodingReportGrading | null;
+  codingTestCases: CodingReportTestCase[];
   proctoringLogs: {
     violations: number;
     durationSeconds: number;
@@ -219,15 +250,110 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center justify-between">
-              <span className="font-medium">Coding Result</span>
-              <span className="text-sm">
-                {candidate.codingSummaryText ?? 'Not submitted yet'}
-              </span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium">Coding Result</span>
+                <span className="text-right text-sm">
+                  {candidate.codingSummaryText ?? 'Not submitted yet'}
+                  {candidate.codingPassRate !== null &&
+                    ` (${candidate.codingPassRate}%)`}
+                </span>
+              </div>
+              {candidate.hasCodingReport && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {candidate.codingGrading?.source === 'server' ? (
+                    <Badge
+                      variant="outline"
+                      className="border-green-200 bg-green-50 text-green-700"
+                    >
+                      Graded on server
+                    </Badge>
+                  ) : candidate.codingGrading?.source === 'unavailable' ? (
+                    <Badge
+                      variant="outline"
+                      className="border-amber-200 bg-amber-50 text-amber-800"
+                    >
+                      Not graded (runner unavailable)
+                    </Badge>
+                  ) : (
+                    <Badge
+                      variant="outline"
+                      className="border-border bg-muted/50 text-muted-foreground"
+                    >
+                      Self-reported (legacy)
+                    </Badge>
+                  )}
+                  {candidate.codingGrading?.late && (
+                    <Badge
+                      variant="outline"
+                      className="border-red-200 bg-red-50 text-red-700"
+                    >
+                      Late
+                    </Badge>
+                  )}
+                </div>
+              )}
             </div>
 
             {candidate.codingPassRate !== null && (
               <Progress value={candidate.codingPassRate} className="h-2" />
+            )}
+
+            {candidate.codingTestCases.length > 0 && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium">Test Cases</h4>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto pr-1">
+                  {candidate.codingTestCases.map((tc, index) => (
+                    <div
+                      key={`${tc.name}-${index}`}
+                      className="rounded-md border bg-muted/30 px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 font-medium">
+                          {tc.status === 'passed' ? (
+                            <CheckCircle className="h-3.5 w-3.5 shrink-0 text-green-600" />
+                          ) : tc.status === 'failed' ? (
+                            <XCircle className="h-3.5 w-3.5 shrink-0 text-red-600" />
+                          ) : (
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          )}
+                          <span>{tc.name}</span>
+                        </div>
+                        {tc.hidden ? (
+                          <Badge variant="secondary" className="text-[10px]">
+                            Hidden
+                          </Badge>
+                        ) : (
+                          <span className="capitalize text-muted-foreground">
+                            {tc.status}
+                          </span>
+                        )}
+                      </div>
+                      {tc.hidden ? (
+                        <p className="mt-1 text-muted-foreground">Hidden</p>
+                      ) : (
+                        (tc.input !== undefined ||
+                          tc.expectedOutput !== undefined) && (
+                          <div className="mt-1.5 grid grid-cols-2 gap-2 text-[11px] text-muted-foreground">
+                            <div>
+                              <span className="font-medium">Input: </span>
+                              <code className="font-mono break-all">
+                                {tc.input ?? 'Hidden'}
+                              </code>
+                            </div>
+                            <div>
+                              <span className="font-medium">Expected: </span>
+                              <code className="font-mono break-all">
+                                {tc.expectedOutput ?? 'Hidden'}
+                              </code>
+                            </div>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
             )}
 
             <Separator />

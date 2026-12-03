@@ -10,10 +10,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 import { CheckCircle, XCircle } from 'lucide-react';
 
-interface TestCase {
+export interface TestCase {
   name: string;
-  input: string;
-  expectedOutput: string;
+  input?: string;
+  expectedOutput?: string;
+  hidden?: boolean;
   status: 'passed' | 'failed' | 'pending';
 }
 
@@ -44,24 +45,33 @@ const TestCases: React.FC<TestCasesProps> = ({ testCases }) => {
                   {testCase.status === 'pending' && (
                     <div className="h-4 w-4 rounded-full bg-slate-500" />
                   )}
-                  {testCase.name}
+                  <span>{testCase.name}</span>
+                  {testCase.hidden && (
+                    <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-400">
+                      Hidden
+                    </span>
+                  )}
                 </div>
               </AccordionTrigger>
               <AccordionContent className="px-4 pb-4 text-sm text-slate-400">
-                <div className="space-y-2">
-                  <div>
-                    <p className="font-semibold">Input:</p>
-                    <pre className="font-mono text-xs whitespace-pre-wrap">
-                      {testCase.input}
-                    </pre>
+                {testCase.hidden ? (
+                  <p className="text-xs italic text-slate-500">Hidden</p>
+                ) : (
+                  <div className="space-y-2">
+                    <div>
+                      <p className="font-semibold">Input:</p>
+                      <pre className="font-mono text-xs whitespace-pre-wrap">
+                        {testCase.input ?? 'Hidden'}
+                      </pre>
+                    </div>
+                    <div>
+                      <p className="font-semibold">Expected Output:</p>
+                      <pre className="font-mono text-xs whitespace-pre-wrap">
+                        {testCase.expectedOutput ?? 'Hidden'}
+                      </pre>
+                    </div>
                   </div>
-                  <div>
-                    <p className="font-semibold">Expected Output:</p>
-                    <pre className="font-mono text-xs whitespace-pre-wrap">
-                      {testCase.expectedOutput}
-                    </pre>
-                  </div>
-                </div>
+                )}
               </AccordionContent>
             </AccordionItem>
           ))}
