@@ -660,16 +660,16 @@ async def entrypoint(ctx: agents.JobContext):
         logger.error(f"Error loading participant/user data: {e}")
 
     # --- Session setup ---
-    voice_mode = resolve_voice_mode(requested_voice_mode)
+    voice_mode, usable_tts = await resolve_voice_mode(requested_voice_mode)
     logger.info("Voice mode: %s", voice_mode)
     try:
-        session = build_session(voice_mode, interview_api_key())
+        session = build_session(voice_mode, interview_api_key(), usable_tts)
     except Exception as e:
         if voice_mode == "gemini":
             raise
         logger.warning("Could not build %r voice session (%s); using gemini", voice_mode, e)
         voice_mode = "gemini"
-        session = build_session(voice_mode, interview_api_key())
+        session = build_session(voice_mode, interview_api_key(), set())
     latency_logger = TurnLatencyLogger(session, voice_mode)
 
     @ctx.room.on("participant_disconnected")
@@ -718,6 +718,8 @@ async def entrypoint(ctx: agents.JobContext):
     @session.on("conversation_item_added")
     def on_conversation_item_added(ev: ConversationItemAddedEvent):
         nonlocal conversation_log
+        if ev.item.type != "message":  # e.g. AgentHandoff, which has no text
+            return
         text = ev.item.text_content or ""
         role = ev.item.role
         speaker = "unknown"
@@ -741,6 +743,14 @@ async def entrypoint(ctx: agents.JobContext):
             ),
             close_on_disconnect=False,
         ),
+    )
+
+    local_identity = ctx.room.local_participant.identity
+    latency_logger.watch(
+        ctx.room,
+        lambda p: p.identity == candidate_identity
+        if candidate_identity
+        else p.identity != local_identity,
     )
 
     # --- Video proctoring (OpenCV) on the candidate's camera ---
@@ -792,4 +802,11 @@ async def entrypoint(ctx: agents.JobContext):
 
 
 if __name__ == "__main__":
-    agents.cli.run_app(agents.WorkerOptions(entrypoint_fnc=entrypoint))
+    # Unset = auto-dispatch to every room (default). Set it to only take rooms
+    # that request this agent by name, e.g. to test beside another worker.
+    agents.cli.run_app(
+        agents.WorkerOptions(
+            entrypoint_fnc=entrypoint,
+            agent_name=os.getenv("LIVEKIT_AGENT_NAME", ""),
+        )
+    )
