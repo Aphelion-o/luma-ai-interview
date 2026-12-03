@@ -11,13 +11,14 @@ from google import genai
 from livekit import agents
 from livekit.agents import (
     Agent,
-    AgentSession,
     AgentStateChangedEvent,
     ConversationItemAddedEvent,
     UserStateChangedEvent,
     room_io,
 )
-from livekit.plugins import google, noise_cancellation
+from livekit.plugins import noise_cancellation
+
+from voice_modes import TurnLatencyLogger, build_session, resolve_voice_mode
 
 try:
     from proctoring.livekit_bridge import start_video_proctoring
@@ -27,9 +28,6 @@ except ImportError:  # opencv not installed
 logger = logging.getLogger("ai-interviewer")
 
 load_dotenv(Path(__file__).resolve().parents[1] / ".env.local")
-REALTIME_MODEL = os.getenv(
-    "LIVEKIT_GEMINI_MODEL", "gemini-2.5-flash-native-audio-preview-12-2025"
-)
 SUMMARY_MODEL = os.getenv("GEMINI_SUMMARY_MODEL", "gemini-2.5-pro")
 
 
@@ -430,6 +428,8 @@ async def entrypoint(ctx: agents.JobContext):
     user_end_task: asyncio.Task | None = None
     monitor_task: asyncio.Task | None = None
     video_proctor = None
+    requested_voice_mode = None
+    latency_logger: TurnLatencyLogger | None = None
 
     # --- Utility functions ---
     def attach_video_proctoring(summary_data: dict) -> dict:
@@ -644,6 +644,7 @@ async def entrypoint(ctx: agents.JobContext):
             try:
                 metadata = json.loads(participant.metadata)
                 candidate_id = metadata.get("candidateId")
+                requested_voice_mode = metadata.get("voiceMode")
                 logger.info(f"Found candidate_id: {candidate_id}")
             except json.JSONDecodeError as e:
                 logger.error(f"Failed to parse participant metadata: {e}")
@@ -659,19 +660,17 @@ async def entrypoint(ctx: agents.JobContext):
         logger.error(f"Error loading participant/user data: {e}")
 
     # --- Session setup ---
-    api_key = interview_api_key()
-    session = AgentSession(
-        llm=google.realtime.RealtimeModel(
-            model=REALTIME_MODEL,
-            api_key=api_key if api_key else agents.NOT_GIVEN,
-            # The SDK defaults to API v1, where the Live endpoint 404s.
-            api_version=os.getenv("GEMINI_LIVE_API_VERSION", "v1beta"),
-            # Female voice to match the female 3D avatar; override with GEMINI_VOICE.
-            voice=os.getenv("GEMINI_VOICE", "Kore"),
-            temperature=0.7,
-            instructions="You are a professional AI interviewer",
-        ),
-    )
+    voice_mode = resolve_voice_mode(requested_voice_mode)
+    logger.info("Voice mode: %s", voice_mode)
+    try:
+        session = build_session(voice_mode, interview_api_key())
+    except Exception as e:
+        if voice_mode == "gemini":
+            raise
+        logger.warning("Could not build %r voice session (%s); using gemini", voice_mode, e)
+        voice_mode = "gemini"
+        session = build_session(voice_mode, interview_api_key())
+    latency_logger = TurnLatencyLogger(session, voice_mode)
 
     @ctx.room.on("participant_disconnected")
     def on_participant_disconnected(participant):
@@ -777,6 +776,8 @@ async def entrypoint(ctx: agents.JobContext):
     except Exception as e:
         logger.error(f"Monitor task error: {e}")
     finally:
+        if latency_logger:
+            latency_logger.log_summary()
         if monitor_task and not monitor_task.done():
             monitor_task.cancel()
             try:

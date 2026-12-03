@@ -1139,6 +1139,18 @@ wheels = [
 ]
 
 [package.optional-dependencies]
+cartesia = [
+    { name = "livekit-plugins-cartesia" },
+]
+codecs = [
+    { name = "numpy" },
+]
+deepgram = [
+    { name = "livekit-plugins-deepgram" },
+]
+elevenlabs = [
+    { name = "livekit-plugins-elevenlabs" },
+]
 google = [
     { name = "livekit-plugins-google" },
 ]
@@ -1209,6 +1221,43 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/30/64/1aa0f0604424f1d0c644cf36bbd30393ab22d6ed046920e4566071ae21d3/livekit_local_inference-0.3.2-cp315-cp315-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:1fe0a34db884b17f4ff2cef060fa00f7eeaddd1a902f5e6424bdef13eb754e44", size = 94277936, upload-time = "2026-11-17T06:51:23.169Z" },
     { url = "https://files.pythonhosted.org/packages/e2/80/b9221bbd516a86e59c20da9f00d8c2f83625a2b945175657fc4ddcec84c9/livekit_local_inference-0.3.2-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:7a98afccb5cb140aa8f549023baf9049ef02cead4554a9490172e8cd261c29eb", size = 94343022, upload-time = "2026-11-17T06:51:34.091Z" },
     { url = "https://files.pythonhosted.org/packages/99/00/99c87db5dfb053479d1a379e557fa75edb944bee6ac06e854b16cc8b4a33/livekit_local_inference-0.3.2-cp315-cp315-win_amd64.whl", hash = "sha256:69dddaf40146a7d331e756e08ec57f8d2ef268c85b8eda0e9abdd086f0890cc8", size = 94546151, upload-time = "2026-11-17T06:51:42.432Z" },
+]
+
+[[package]]
+name = "livekit-plugins-cartesia"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ca/41/fe92bd1e322cef8f34c802b2a3b8bbafc54b0d51a260c1cef163f002d5f9/livekit_plugins_cartesia-1.9.0.tar.gz", hash = "sha256:783281c638e13151fda2082dd2454e347ad928b8c7a98931a847a2c5e75b718c", size = 20209, upload-time = "2026-11-25T18:31:01.909Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/bb/03/9df03d0f5d4dd8a89a202d937e4f1fab723d47c256360a4b08c3b03dbbd2/livekit_plugins_cartesia-1.9.0-py3-none-any.whl", hash = "sha256:59da4a69785c1c636162bc37618408db6dbb135e2bdca8bd5b8fa3dbbd83c837", size = 27885, upload-time = "2026-11-25T18:31:00.807Z" },
+]
+
+[[package]]
+name = "livekit-plugins-deepgram"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents", extra = ["codecs"] },
+    { name = "numpy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/83/90/521228c1e0b3cbd4ac0744d917b15547fefdd504ddee20f80d38c31c7321/livekit_plugins_deepgram-1.9.0.tar.gz", hash = "sha256:4c92ab752ca4094d68e59b93fdc570ca24333e1c3b6b9128c4f435dde623ded4", size = 28869, upload-time = "2026-11-25T18:31:13.771Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/69/04/433984852b89ef6e04c57d7edc3c65f6b381675c25bb6b0349aafdbdba8e/livekit_plugins_deepgram-1.9.0-py3-none-any.whl", hash = "sha256:6337f95f17bc4aca32b01826472ada1876c66eacc0ec5dea1978485ac7381f25", size = 35730, upload-time = "2026-11-25T18:31:12.393Z" },
+]
+
+[[package]]
+name = "livekit-plugins-elevenlabs"
+version = "1.9.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "livekit-agents", extra = ["codecs"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/94/52/501e04ff736f63bb982c5d1021b2391fbff1e61cc496386042ebb7a020e5/livekit_plugins_elevenlabs-1.9.0.tar.gz", hash = "sha256:0f8b439d79aa4ec428ad0eeb67f82b83d8a628360b67303ded0a849e0a3101da", size = 31520, upload-time = "2026-11-25T18:31:15.949Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/50/c6/467b9b4ef3ef347f9edcd848e0f14e8e05718c97a72193d29510f0dfb56c/livekit_plugins_elevenlabs-1.9.0-py3-none-any.whl", hash = "sha256:125bf0846bedad1c37f67cc2992196b144a422dc50bfb67a44e3db5bfc3255ef", size = 34412, upload-time = "2026-11-25T18:31:14.761Z" },
 ]
 
 [[package]]
@@ -1295,7 +1344,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "google-genai" },
     { name = "httpx" },
-    { name = "livekit-agents", extra = ["google", "silero", "turn-detector"] },
+    { name = "livekit-agents", extra = ["cartesia", "deepgram", "elevenlabs", "google", "silero", "turn-detector"] },
     { name = "livekit-plugins-noise-cancellation" },
     { name = "numpy" },
     { name = "opencv-python" },
@@ -1315,7 +1364,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.117.1" },
     { name = "google-genai", specifier = ">=3.0.0" },
     { name = "httpx", specifier = ">=0.28.0" },
-    { name = "livekit-agents", extras = ["google", "silero", "turn-detector"], specifier = ">=1.5.0" },
+    { name = "livekit-agents", extras = ["cartesia", "deepgram", "elevenlabs", "google", "silero", "turn-detector"], specifier = ">=1.5.0" },
     { name = "livekit-plugins-noise-cancellation", specifier = ">=0.3.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "opencv-python", specifier = ">=4.10" },
