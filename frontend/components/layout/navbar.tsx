@@ -11,6 +11,7 @@ import {
   ClipboardList,
   FilePlus2,
   LayoutDashboard,
+  Sparkles,
 } from 'lucide-react';
 
 const links = [
@@ -23,6 +24,11 @@ const links = [
     href: '/recruiter/dashboard',
     label: 'Dashboard',
     icon: <LayoutDashboard className="h-4 w-4" />,
+  },
+  {
+    href: '/recruiter/copilot',
+    label: 'Copilot',
+    icon: <Sparkles className="h-4 w-4" />,
   },
   {
     href: '/recruiter/jobs/create',
