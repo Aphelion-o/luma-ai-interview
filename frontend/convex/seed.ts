@@ -9,8 +9,37 @@ import {
   internalMutation,
   internalQuery,
 } from './_generated/server';
+import { Round } from './rounds';
 
 const DEMO_EMAIL_DOMAIN = '@demo.luma.example';
+
+const MCQ = { questionCount: 8, timeLimitMinutes: 10, passMark: 60 };
+
+// Round pipelines: Frontend runs MCQ before coding, Backend runs it after coding,
+// ML keeps no pipeline so it shows the legacy resume -> coding -> interview fallback.
+const PIPELINES: (Round[] | undefined)[] = [
+  [
+    { type: 'resume' },
+    {
+      type: 'mcq',
+      mcq: MCQ,
+      reason: 'Quick check of React, TypeScript and web fundamentals at volume.',
+    },
+    { type: 'coding', reason: 'Builds UI logic daily, so test real code.' },
+    { type: 'interview', reason: 'Senior role: probe ownership and mentoring.' },
+  ],
+  [
+    { type: 'resume' },
+    { type: 'coding', reason: 'API work is code-heavy; test it first.' },
+    {
+      type: 'mcq',
+      mcq: { ...MCQ, questionCount: 6 },
+      reason: 'Checks SQL, async Python and HTTP knowledge.',
+    },
+    { type: 'interview', reason: 'Discuss system design and scaling choices.' },
+  ],
+  undefined,
+];
 
 const JOBS = [
   {
@@ -328,6 +357,39 @@ function codingReport(c: DemoCandidate) {
   });
 }
 
+// Demo MCQ results for candidates who are already past the MCQ round.
+function mcqResult(c: DemoCandidate, index: number) {
+  const rounds = PIPELINES[c.job];
+  const mcq = rounds?.find(r => r.type === 'mcq')?.mcq;
+  if (!rounds || !mcq || c.score === undefined) return undefined;
+  const mcqAt = rounds.findIndex(r => r.type === 'mcq');
+  const codingAt = rounds.findIndex(r => r.type === 'coding');
+  const reached =
+    c.stage === 'interviewed' ||
+    ((c.stage === 'coding' || c.stage === 'violations') && mcqAt < codingAt);
+  if (!reached) return undefined;
+  const total = mcq.questionCount;
+  const correctCount = Math.max(
+    1,
+    Math.min(total, Math.round((total * (c.score - 10 + (index % 3) * 8)) / 100))
+  );
+  const score = Math.round((correctCount / total) * 100);
+  return {
+    score,
+    correctCount,
+    total,
+    passMark: mcq.passMark,
+    passed: score >= mcq.passMark,
+    reason: 'SUBMITTED',
+    late: false,
+    source: 'seed',
+    durationSeconds: mcq.timeLimitMinutes * 45,
+    bySkill: {},
+    proctoring: { flags: index % 2, events: [] },
+    submittedAt: Date.now(),
+  };
+}
+
 // Minimal single-page PDF so "view resume" works and the scorer can parse it.
 function resumePdf(c: DemoCandidate, jobTitle: string): Blob {
   const esc = (s: string) =>
@@ -380,6 +442,11 @@ export const clear = internalMutation({
     for (const c of candidates) {
       if (!c.email.endsWith(DEMO_EMAIL_DOMAIN)) continue;
       await ctx.storage.delete(c.resumeId).catch(() => {});
+      const attempts = await ctx.db
+        .query('mcqAttempts')
+        .withIndex('by_candidate', q => q.eq('candidateId', c._id))
+        .take(10);
+      for (const a of attempts) await ctx.db.delete(a._id);
       await ctx.db.delete(c._id);
       removed++;
     }
@@ -401,9 +468,15 @@ export const upsertJobs = internalMutation({
   handler: async ctx => {
     const existing = await ctx.db.query('jobs').collect();
     const ids: Id<'jobs'>[] = [];
-    for (const job of JOBS) {
+    for (const [i, job] of JOBS.entries()) {
       const found = existing.find(j => j.title === job.title);
-      ids.push(found ? found._id : await ctx.db.insert('jobs', job));
+      const rounds = PIPELINES[i];
+      if (found) {
+        await ctx.db.patch(found._id, { rounds });
+        ids.push(found._id);
+      } else {
+        ids.push(await ctx.db.insert('jobs', { ...job, rounds }));
+      }
     }
     return ids;
   },
@@ -413,7 +486,11 @@ export const insertCandidate = internalMutation({
   args: { index: v.number(), jobId: v.id('jobs'), resumeId: v.id('_storage') },
   handler: async (ctx, { index, jobId, resumeId }) => {
     const c = CANDIDATES[index];
+    const mcq = mcqResult(c, index);
     return await ctx.db.insert('candidates', {
+      rounds: PIPELINES[c.job],
+      mcqScore: mcq?.score,
+      mcqReport: mcq ? JSON.stringify(mcq) : undefined,
       name: c.name,
       email: `${c.slug}${DEMO_EMAIL_DOMAIN}`,
       phone: c.phone,
@@ -556,6 +633,57 @@ export const testCandidate = internalAction({
     return {
       candidateId,
       interviewUrl: `http://localhost:3000/interview?candidateId=${candidateId}`,
+    };
+  },
+});
+
+// A fresh, resume-screened candidate on the Frontend job (pipeline includes MCQ),
+// for demoing the rounds without the resume scoring service.
+// Run: npx convex run seed:roundsCandidate
+export const insertRoundsCandidate = internalMutation({
+  args: { jobId: v.id('jobs'), resumeId: v.id('_storage') },
+  handler: async (ctx, { jobId, resumeId }) => {
+    const c = TEST_CANDIDATE;
+    const job = await ctx.db.get(jobId);
+    return await ctx.db.insert('candidates', {
+      name: 'Rhea Kapoor',
+      email: `rhea.${Date.now()}${DEMO_EMAIL_DOMAIN}`,
+      phone: '+91 98111 22334',
+      jobId,
+      resumeId,
+      resumeScore: c.score,
+      resumeSummary: JSON.stringify({
+        summary: c.summary,
+        skills: c.skills,
+        experience: c.experience,
+        education: [],
+        reasoning:
+          'Strong React and TypeScript match; Next.js App Router experience.',
+      }),
+      rounds: job?.rounds,
+    });
+  },
+});
+
+export const roundsCandidate = internalAction({
+  args: {},
+  handler: async (
+    ctx
+  ): Promise<{ candidateId: Id<'candidates'>; url: string }> => {
+    const jobIds: Id<'jobs'>[] = await ctx.runMutation(
+      internal.seed.upsertJobs,
+      {}
+    );
+    const resumeId = await ctx.storage.store(
+      resumePdf(TEST_CANDIDATE, JOBS[0].title)
+    );
+    const candidateId: Id<'candidates'> = await ctx.runMutation(
+      internal.seed.insertRoundsCandidate,
+      { jobId: jobIds[0], resumeId }
+    );
+    return {
+      candidateId,
+      url: `http://localhost:3000/next-round?candidateId=${candidateId}&after=resume`,
     };
   },
 });

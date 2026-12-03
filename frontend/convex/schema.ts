@@ -1,6 +1,35 @@
 import { defineSchema, defineTable } from 'convex/server';
 import { v } from 'convex/values';
 
+// Round types a job's pipeline can contain. Add new plugin types here.
+export const roundTypeValidator = v.union(
+  v.literal('resume'),
+  v.literal('mcq'),
+  v.literal('coding'),
+  v.literal('interview')
+);
+
+export const mcqSettingsValidator = v.object({
+  questionCount: v.number(),
+  timeLimitMinutes: v.number(),
+  passMark: v.number(), // 0-100
+});
+
+export const roundValidator = v.object({
+  type: roundTypeValidator,
+  mcq: v.optional(mcqSettingsValidator),
+  reason: v.optional(v.string()), // why this round (from "Suggest from JD")
+});
+
+export const mcqQuestionValidator = v.object({
+  prompt: v.string(),
+  options: v.array(v.string()),
+  multi: v.boolean(),
+  correct: v.array(v.number()), // option indexes, never sent to the client
+  skill: v.optional(v.string()),
+  explanation: v.optional(v.string()),
+});
+
 export default defineSchema({
   candidates: defineTable({
     name: v.string(),
@@ -16,6 +45,11 @@ export default defineSchema({
     isTest: v.optional(v.boolean()),
     codingQuestionId: v.optional(v.id('questions')),
     codingStartedAt: v.optional(v.number()),
+    // Pipeline copied from the job when the candidate applied, so later
+    // recruiter edits don't change the rounds of someone already in flight.
+    rounds: v.optional(v.array(roundValidator)),
+    mcqScore: v.optional(v.number()), // 0-100, set on MCQ submit
+    mcqReport: v.optional(v.string()), // JSON summary for the dashboard
   }).index('by_email', ['email']),
 
   jobs: defineTable({
@@ -23,7 +57,29 @@ export default defineSchema({
     description: v.string(),
     requirements: v.string(), // plain text or JSON of skills
     resumeThreshold: v.optional(v.number()),
+    // Ordered rounds. Missing = legacy resume -> coding -> interview.
+    rounds: v.optional(v.array(roundValidator)),
   }),
+
+  mcqAttempts: defineTable({
+    candidateId: v.id('candidates'),
+    jobId: v.id('jobs'),
+    status: v.union(
+      v.literal('generating'),
+      v.literal('ready'),
+      v.literal('submitted')
+    ),
+    settings: mcqSettingsValidator,
+    questions: v.array(mcqQuestionValidator),
+    source: v.optional(v.string()), // "gemini" | "fallback"
+    startedAt: v.optional(v.number()),
+    submittedAt: v.optional(v.number()),
+    answers: v.optional(v.array(v.array(v.number()))),
+    score: v.optional(v.number()),
+    correctCount: v.optional(v.number()),
+    late: v.optional(v.boolean()),
+    proctoring: v.optional(v.string()), // JSON: events + counts
+  }).index('by_candidate', ['candidateId']),
 
   codingSubmissions: defineTable({
     candidateId: v.id('candidates'),

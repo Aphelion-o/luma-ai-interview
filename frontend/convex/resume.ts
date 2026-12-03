@@ -1,6 +1,7 @@
 import { v } from 'convex/values';
 
 import { mutation, query } from './_generated/server';
+import { roundsForJob } from './rounds';
 
 export const getJobs = query({
   handler: async ctx => {
@@ -103,6 +104,7 @@ export const addCandidate = mutation({
       resumeScore: undefined,
       resumeId: args.storageId,
       jobId: args.jobId,
+      rounds: roundsForJob(job),
     });
     return candidateId;
   },
