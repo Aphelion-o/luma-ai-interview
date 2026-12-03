@@ -42,11 +42,12 @@ ${GUARDRAIL_PROMPT}
 Return JSON with exactly this shape:
 {
   "snapshot": "2-3 sentences: who they are, the role, and the headline from earlier rounds",
-  "strengths": [{"point": "...", "source": "resume", "evidence": "verbatim quote"}],      // 2-4 items
-  "gapsToProbe": [{"point": "...", "source": "coding_report", "evidence": "verbatim quote"}], // 2-4 items, from resume vs JD and the coding report
-  "competencies": [{"id": "snake_case_id", "name": "Short name", "keywords": ["lowercase", "topic", "words"], "priorSignal": "what earlier rounds showed or left open"}], // 4-6 job skills from the JD
-  "openingQuestions": [{"question": "<= 30 words", "competencyId": "id from competencies", "source": "resume", "evidence": "verbatim quote"}] // exactly 5
+  "strengths": [{"point": "...", "source": "resume", "evidence": "verbatim quote"}],
+  "gapsToProbe": [{"point": "...", "source": "coding_report", "evidence": "verbatim quote"}],
+  "competencies": [{"id": "snake_case_id", "name": "Short name", "keywords": ["lowercase", "topic", "words"], "priorSignal": "what earlier rounds showed or left open"}],
+  "openingQuestions": [{"question": "<= 30 words", "competencyId": "id from competencies", "source": "resume", "evidence": "verbatim quote"}]
 }
+Counts: 2-4 strengths; 2-4 gapsToProbe (from résumé vs JD and the coding report); 4-6 competencies (job skills from the JD); exactly 5 openingQuestions. Output plain JSON only, no comments.
 Keywords: 4-8 lowercase words or short phrases that would come up in conversation about that skill (e.g. "redis", "cache", "latency").`;
 
 function evidenced(raw: unknown): EvidencedPoint[] {

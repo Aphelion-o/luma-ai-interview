@@ -30,7 +30,7 @@ const PROTECTED_PATTERNS: { topic: string; pattern: RegExp }[] = [
   {
     topic: 'age',
     pattern:
-      /\b(your age|how old|years old|date of birth|birth ?year|graduation year|passing[- ]out year|batch year|retirement age|until retirement)\b/i,
+      /\b(your age|how old|years old|date of birth|birth ?year|graduation year|year (you|she|he|they) graduated|when did (you|she|he|they) graduate|passing[- ]out year|batch year|retirement age|until retirement)\b/i,
   },
   {
     topic: 'health',

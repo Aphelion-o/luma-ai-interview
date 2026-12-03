@@ -224,18 +224,45 @@ async function raceModels(
 }
 
 /** Like generate(), but parses the JSON reply (tolerates code fences). */
-export async function generateJson<T>(
-  opts: CallOptions
-): Promise<{ data: T; model: string }> {
-  const { text, model } = await generate({ ...opts, json: true });
+function parseJsonLoose(text: string): unknown {
   const cleaned = text
     .trim()
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/```$/, '')
     .trim();
   try {
-    return { data: JSON.parse(cleaned) as T, model };
+    return JSON.parse(cleaned);
   } catch {
-    throw new GeminiError(`${model} returned invalid JSON`, 502);
+    // Small models sometimes add // comments or trailing commas.
+    const repaired = cleaned
+      .replace(/^\s*\/\/.*$/gm, '')
+      .replace(/([\]}",\d])\s*\/\/[^\n]*$/gm, '$1')
+      .replace(/,\s*([}\]])/g, '$1');
+    return JSON.parse(repaired);
   }
+}
+
+/**
+ * Like generate(), but parses the JSON reply. A model that returns broken
+ * JSON is treated like a failed call: the next model gets a turn.
+ */
+export async function generateJson<T>(
+  opts: CallOptions
+): Promise<{ data: T; model: string }> {
+  let models = opts.models;
+  let lastModel = '';
+  while (models.length > 0) {
+    const { text, model } = await generate({ ...opts, models, json: true });
+    lastModel = model;
+    try {
+      return { data: parseJsonLoose(text) as T, model };
+    } catch {
+      console.warn(`[copilot] ${model} returned invalid JSON`);
+      // In race mode any model may have won; drop just that one.
+      models = opts.race
+        ? models.filter(m => m !== model)
+        : models.slice(models.indexOf(model) + 1);
+    }
+  }
+  throw new GeminiError(`${lastModel} returned invalid JSON`, 502);
 }
