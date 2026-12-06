@@ -34,6 +34,8 @@ async function requestConnectionDetails(
         : undefined,
       candidateId,
       participantName,
+      voiceMode:
+        new URLSearchParams(window.location.search).get('voice') ?? undefined,
     }),
   });
 
