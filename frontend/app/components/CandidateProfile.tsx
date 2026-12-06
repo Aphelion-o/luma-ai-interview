@@ -335,28 +335,29 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
             {candidate.codingTimeComparison && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">
-                  Solved in{' '}
+                  Finished in{' '}
                   {formatCodingDuration(
                     candidate.codingTimeComparison.durationSeconds
                   )}{' '}
-                  · average{' '}
+                  · typical{' '}
                   {formatCodingDuration(
-                    candidate.codingTimeComparison.averageDurationSeconds
+                    candidate.codingTimeComparison.medianDurationSeconds
                   )}{' '}
-                  across {candidate.codingTimeComparison.groupSize}{' '}
-                  {candidate.codingTimeComparison.groupSize === 1
-                    ? 'candidate'
-                    : 'candidates'}{' '}
+                  across {candidate.codingTimeComparison.groupSize} candidates
                   on the {candidate.codingTimeComparison.basis}
                 </p>
                 {candidate.codingTimeComparison.label ===
-                  'much faster than average' && (
+                  'much faster than usual' && (
                   <Badge
                     variant="outline"
                     className="border-amber-200 bg-amber-50 text-amber-800"
                   >
                     Much faster than usual
                   </Badge>
+                )}
+                {candidate.codingTimeComparison.label ===
+                  'slower than usual' && (
+                  <Badge variant="outline">Slower than usual</Badge>
                 )}
               </div>
             )}
