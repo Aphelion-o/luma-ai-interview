@@ -20,7 +20,7 @@ import React, { useEffect, useState } from 'react';
 
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { useQuery } from 'convex/react';
+import { useMutation, useQuery } from 'convex/react';
 import {
   AlertTriangle,
   Camera,
@@ -72,10 +72,23 @@ const StartTestPage: React.FC = () => {
     'candidateId'
   ) as Id<'candidates'> | null;
 
+  const isMcq = searchParams.get('round') === 'mcq';
+  const roundLabel = isMcq ? 'MCQ Assessment' : 'Coding Assessment';
+
   const candidate = useQuery(
     api.resume.get,
     candidateId ? { id: candidateId } : 'skip'
   );
+  const prepareMcq = useMutation(api.mcq.prepare);
+
+  // Start generating MCQ questions while the candidate reads the guidelines.
+  useEffect(() => {
+    if (isMcq && candidateId) {
+      prepareMcq({ candidateId }).catch(error =>
+        console.error('Failed to prepare MCQ round:', error)
+      );
+    }
+  }, [isMcq, candidateId, prepareMcq]);
 
   const [hasAgreedToTerms, setHasAgreedToTerms] = useState(false);
   const [hasSystemCheck, setHasSystemCheck] = useState(false);
@@ -170,8 +183,11 @@ const StartTestPage: React.FC = () => {
       console.warn('Could not enable fullscreen:', error);
     }
 
-    // Navigate to coding assessment
-    router.push(`/coding?candidateId=${candidateId}`);
+    router.push(
+      isMcq
+        ? `/mcq?candidateId=${candidateId}`
+        : `/coding?candidateId=${candidateId}`
+    );
   };
 
   const allSystemChecksPass = Object.values(systemChecks).every(check => check);
@@ -212,7 +228,7 @@ const StartTestPage: React.FC = () => {
           <div className="flex items-center justify-center gap-2 mb-4">
             <Code className="w-8 h-8 text-blue-400" />
             <CardTitle className="text-3xl font-bold text-white">
-              Coding Assessment
+              {roundLabel}
             </CardTitle>
           </div>
           <CardDescription className="text-slate-400 text-base">
@@ -396,7 +412,7 @@ const StartTestPage: React.FC = () => {
               size="lg"
             >
               {isLoading && <Loader2 className="w-5 h-5 animate-spin mr-2" />}
-              {isLoading ? 'Starting Assessment...' : 'Start Coding Assessment'}
+              {isLoading ? 'Starting Assessment...' : `Start ${roundLabel}`}
             </Button>
           </div>
         </CardContent>

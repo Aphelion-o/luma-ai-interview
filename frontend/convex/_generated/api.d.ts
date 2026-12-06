@@ -10,8 +10,11 @@
 
 import type * as candidate from "../candidate.js";
 import type * as coding from "../coding.js";
+import type * as gemini from "../gemini.js";
 import type * as grading from "../grading.js";
+import type * as mcq from "../mcq.js";
 import type * as resume from "../resume.js";
+import type * as rounds from "../rounds.js";
 import type * as seed from "../seed.js";
 
 import type {
@@ -23,8 +26,11 @@ import type {
 declare const fullApi: ApiFromModules<{
   candidate: typeof candidate;
   coding: typeof coding;
+  gemini: typeof gemini;
   grading: typeof grading;
+  mcq: typeof mcq;
   resume: typeof resume;
+  rounds: typeof rounds;
   seed: typeof seed;
 }>;
 

@@ -19,6 +19,7 @@ import {
   CheckCircle,
   Clock,
   Code,
+  ListChecks,
   Mail,
   MessageSquare,
   Phone,
@@ -56,6 +57,20 @@ export interface CodingReportData extends BaseCodingReportData {
   grading?: CodingReportGrading;
 }
 
+export interface McqReportData {
+  score: number;
+  correctCount: number;
+  total: number;
+  passMark: number;
+  passed: boolean;
+  reason?: string;
+  late?: boolean;
+  source?: string;
+  durationSeconds?: number | null;
+  bySkill?: Record<string, { correct: number; total: number }>;
+  proctoring?: { violations?: number; flags?: number } | null;
+}
+
 export interface DashboardCandidate {
   id: string;
   name: string;
@@ -79,6 +94,8 @@ export interface DashboardCandidate {
   interviewSummaryText: string | null;
   interviewTranscript: string | null;
   interviewDurationMinutes: number | null;
+  rounds: string[];
+  mcq: McqReportData | null;
   appliedDate: string;
   status: 'pending' | 'coding_completed' | 'interviewed' | 'rejected';
 }
@@ -389,6 +406,10 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
         </Card>
       </div>
 
+      {(candidate.mcq || candidate.rounds.includes('mcq')) && (
+        <McqCard mcq={candidate.mcq} getScoreColor={getScoreColor} />
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -428,5 +449,106 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function McqCard({
+  mcq,
+  getScoreColor,
+}: {
+  mcq: McqReportData | null;
+  getScoreColor: (score: number) => string;
+}) {
+  const skills = Object.entries(mcq?.bySkill ?? {});
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <ListChecks className="h-5 w-5" />
+          MCQ Round
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {!mcq ? (
+          <p className="text-sm text-muted-foreground">Not taken yet.</p>
+        ) : (
+          <>
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h4 className="font-medium">MCQ Score</h4>
+                <span
+                  className={`font-bold text-lg ${getScoreColor(mcq.score)}`}
+                >
+                  {mcq.score}/100
+                </span>
+              </div>
+              <Progress value={mcq.score} className="h-2" />
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Badge
+                variant="outline"
+                className={
+                  mcq.passed
+                    ? 'border-green-200 bg-green-50 text-green-700'
+                    : 'border-red-200 bg-red-50 text-red-700'
+                }
+              >
+                {mcq.passed ? 'Passed' : 'Below pass mark'} ({mcq.passMark}%)
+              </Badge>
+              <Badge variant="outline">
+                {mcq.correctCount}/{mcq.total} fully correct
+              </Badge>
+              {mcq.source && mcq.source !== 'seed' && (
+                <Badge variant="outline">
+                  {mcq.source === 'gemini'
+                    ? 'AI-generated questions'
+                    : 'Fallback question bank'}
+                </Badge>
+              )}
+              {mcq.reason && mcq.reason !== 'SUBMITTED' && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-200 bg-amber-50 text-amber-800"
+                >
+                  {mcq.reason === 'TIME_UP'
+                    ? 'Auto-submitted at time up'
+                    : 'Ended for violations'}
+                </Badge>
+              )}
+              {mcq.late && (
+                <Badge
+                  variant="outline"
+                  className="border-red-200 bg-red-50 text-red-700"
+                >
+                  Late
+                </Badge>
+              )}
+              {mcq.proctoring && (
+                <Badge variant="outline">
+                  <Shield className="mr-1 h-3 w-3" />
+                  {mcq.proctoring.violations ?? 0} violations ·{' '}
+                  {mcq.proctoring.flags ?? 0} flags
+                </Badge>
+              )}
+            </div>
+            {skills.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {skills.map(([skill, s]) => (
+                  <div
+                    key={skill}
+                    className="flex items-center justify-between rounded-md border bg-muted/30 px-3 py-2 text-xs"
+                  >
+                    <span className="font-medium">{skill}</span>
+                    <span className="text-muted-foreground">
+                      {s.correct}/{s.total}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

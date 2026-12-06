@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/select';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
+import { nextRoundPath } from '@/lib/rounds';
 
 import { useRef, useState } from 'react';
 
@@ -134,7 +135,7 @@ function ScoringResult({
           </p>
           <p className="text-muted-foreground mx-auto max-w-md">
             {passed
-              ? "Congratulations! You've passed the initial screening. The next step is a short coding challenge."
+              ? "Congratulations! You've passed the initial screening. Continue to see your next round."
               : "Thank you for your application. After careful review, we've decided not to move forward at this time."}
           </p>
           {reasoning && (
@@ -145,11 +146,9 @@ function ScoringResult({
           {passed && (
             <Button
               size="lg"
-              onClick={() =>
-                router.push(`/start-test?candidateId=${candidateId}`)
-              }
+              onClick={() => router.push(nextRoundPath('resume', candidateId))}
             >
-              Proceed to Coding Round
+              Proceed to Next Round
               <ArrowRight className="ml-2 h-4 w-4" />
             </Button>
           )}
