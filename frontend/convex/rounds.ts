@@ -1,9 +1,10 @@
-// Per-job round pipeline: an ordered list of rounds (resume, mcq, coding, interview).
+// Per-job round pipeline: an ordered list of rounds (resume, mcq, coding, interview, personality).
 // Jobs without a pipeline use the legacy resume -> coding -> interview flow.
 import { Infer, v } from 'convex/values';
 
 import { Doc } from './_generated/dataModel';
 import { action, mutation, query } from './_generated/server';
+import { MCQ_SECTIONS, isMcqSection } from './assessmentData';
 import { generateJson } from './gemini';
 import { roundTypeValidator, roundValidator } from './schema';
 
@@ -16,7 +17,7 @@ export const DEFAULT_ROUNDS: Round[] = [
   { type: 'interview' },
 ];
 
-export const DEFAULT_MCQ_SETTINGS = {
+export const DEFAULT_MCQ_SETTINGS: NonNullable<Round['mcq']> = {
   questionCount: 8,
   timeLimitMinutes: 10,
   passMark: 60,
@@ -36,12 +37,14 @@ export function normalizeRounds(rounds: Round[]): Round[] {
     seen.add(round.type);
     if (round.type === 'mcq') {
       const s = round.mcq ?? DEFAULT_MCQ_SETTINGS;
+      const sections = [...new Set(s.sections ?? [])].filter(isMcqSection);
       out.push({
         ...round,
         mcq: {
-          questionCount: clamp(s.questionCount, 3, 20),
+          questionCount: clamp(s.questionCount, 3, 30),
           timeLimitMinutes: clamp(s.timeLimitMinutes, 2, 60),
           passMark: clamp(s.passMark, 0, 100),
+          sections: sections.length > 0 ? sections : ['role'],
         },
       });
     } else {
@@ -116,10 +119,11 @@ interface Suggestion {
     questionCount?: number;
     timeLimitMinutes?: number;
     passMark?: number;
+    sections?: string[];
   };
 }
 
-const SUGGESTABLE: RoundType[] = ['mcq', 'coding', 'interview'];
+const SUGGESTABLE: RoundType[] = ['mcq', 'coding', 'interview', 'personality'];
 
 export const suggestRounds = action({
   args: {
@@ -132,10 +136,14 @@ export const suggestRounds = action({
 - mcq: timed multiple-choice knowledge test (good for checking fundamentals at volume)
 - coding: timed coding problem with hidden tests (for roles that write code daily)
 - interview: AI voice interview about experience and depth (communication, judgement)
+- personality: untimed personality and work-values questionnaire (no right answers; useful
+  for customer-facing, leadership or team-heavy roles; not used to pass or fail)
 A resume screen always runs first, so do not include it. Order the rounds from cheapest
 filter to most expensive. Use only the rounds that fit the role (2 or 3 rounds usually).
 Give one short, specific reason per round tied to the job description (max 20 words).
-If you include mcq, also suggest questionCount (5-15), timeLimitMinutes (5-30) and passMark (40-80).
+If you include mcq, also suggest questionCount (5-20), timeLimitMinutes (5-30), passMark (40-80)
+and sections: pick 1-3 from role (job knowledge), numerical, logical, verbal, critical
+(aptitude). Use aptitude sections for graduate, analyst or high-volume roles.
 
 Job title: ${args.title}
 Description: ${args.description}
@@ -161,6 +169,10 @@ Requirements: ${args.requirements}`;
             questionCount: { type: 'INTEGER' },
             timeLimitMinutes: { type: 'INTEGER' },
             passMark: { type: 'INTEGER' },
+            sections: {
+              type: 'ARRAY',
+              items: { type: 'STRING', enum: [...MCQ_SECTIONS] },
+            },
           },
         },
       },
@@ -178,7 +190,11 @@ Requirements: ${args.requirements}`;
           ? {
               type,
               reason: r.reason,
-              mcq: { ...DEFAULT_MCQ_SETTINGS, ...result.mcq },
+              mcq: {
+                ...DEFAULT_MCQ_SETTINGS,
+                ...result.mcq,
+                sections: (result.mcq?.sections ?? []).filter(isMcqSection),
+              },
             }
           : { type, reason: r.reason }
       );

@@ -12,6 +12,12 @@ import {
   mutation,
   query,
 } from './_generated/server';
+import {
+  MCQ_SECTIONS,
+  MCQ_SECTION_META,
+  type McqSection,
+  sectionQuotas,
+} from './assessmentData';
 import { generateJson } from './gemini';
 import { DEFAULT_MCQ_SETTINGS, roundsForCandidate } from './rounds';
 import { mcqQuestionValidator } from './schema';
@@ -21,7 +27,7 @@ type McqQuestion = Infer<typeof mcqQuestionValidator>;
 const GRACE_PERIOD_MS = 30_000;
 
 // Used when Gemini is unavailable so the round never dead-ends in a demo.
-const FALLBACK_QUESTIONS: McqQuestion[] = [
+const ROLE_FALLBACK: McqQuestion[] = [
   {
     prompt:
       'What is the time complexity of looking up a key in a hash map on average?',
@@ -121,6 +127,131 @@ const FALLBACK_QUESTIONS: McqQuestion[] = [
   },
 ];
 
+const VERBAL_OPTIONS = ['True', 'False', 'Cannot say'];
+
+const APTITUDE_FALLBACK: Record<Exclude<McqSection, 'role'>, McqQuestion[]> = {
+  numerical: [
+    {
+      prompt:
+        'A laptop costs ₹50,000. It is discounted by 20%, then by a further 10% at checkout. What is the final price?',
+      options: ['₹35,000', '₹36,000', '₹37,500', '₹40,000'],
+      multi: false,
+      correct: [1],
+    },
+    {
+      prompt:
+        'A support team closed 45 tickets in week 1 and 60 in week 2. Roughly what was the percentage increase?',
+      options: ['15%', '25%', '33%', '40%'],
+      multi: false,
+      correct: [2],
+    },
+    {
+      prompt:
+        '3 engineers review 36 pull requests in 4 hours. At the same rate, how many can 5 engineers review in 6 hours?',
+      options: ['60', '75', '90', '108'],
+      multi: false,
+      correct: [2],
+    },
+  ],
+  logical: [
+    {
+      prompt: 'What number comes next: 2, 6, 12, 20, 30, ?',
+      options: ['40', '42', '44', '48'],
+      multi: false,
+      correct: [1],
+    },
+    {
+      prompt:
+        'All senior engineers do code reviews. Priya does code reviews. Which statement must be true?',
+      options: [
+        'Priya is a senior engineer',
+        'Priya is not a senior engineer',
+        'Priya may or may not be a senior engineer',
+        'Only senior engineers do code reviews',
+      ],
+      multi: false,
+      correct: [2],
+    },
+    {
+      prompt:
+        'Asha finished before Ben. Chen finished after Ben but before Dev. Who finished last?',
+      options: ['Asha', 'Ben', 'Chen', 'Dev'],
+      multi: false,
+      correct: [3],
+    },
+  ],
+  verbal: [
+    {
+      prompt:
+        'Passage: "The support team moved to a four-day week in March. Ticket response times stayed the same, and staff survey scores went up."\n\nStatement: Response times got worse after the change.',
+      options: VERBAL_OPTIONS,
+      multi: false,
+      correct: [1],
+    },
+    {
+      prompt:
+        'Passage: "The new office opens in June. In the first phase, only the design and sales teams will move there."\n\nStatement: Engineers will move to the new office in the second phase.',
+      options: VERBAL_OPTIONS,
+      multi: false,
+      correct: [2],
+    },
+    {
+      prompt:
+        'Passage: "Every invoice above ₹1 lakh needs sign-off from a finance manager. This invoice is for ₹2 lakh."\n\nStatement: This invoice needs a finance manager\'s sign-off.',
+      options: VERBAL_OPTIONS,
+      multi: false,
+      correct: [0],
+    },
+  ],
+  critical: [
+    {
+      prompt:
+        'Sales rose 30% the month after a new website launched, so the manager says the website caused the rise. What is the manager assuming?',
+      options: [
+        'Nothing else that month could explain the rise',
+        'The website cost too much to build',
+        'Customers disliked the old website',
+        'Sales will keep rising every month',
+      ],
+      multi: false,
+      correct: [0],
+    },
+    {
+      prompt:
+        'A team wants to show that a new onboarding process gets new hires productive faster. Which evidence is strongest?',
+      options: [
+        'Compare new hires on the new process with a similar group on the old one, over the same period',
+        'Ask the people who designed the process whether it works',
+        'Count how many pages the new onboarding guide has',
+        'Check whether new hires enjoyed the welcome lunch',
+      ],
+      multi: false,
+      correct: [0],
+    },
+    {
+      prompt:
+        '"We should not hire remote engineers, because one remote hire last year missed deadlines." What is the main weakness of this argument?',
+      options: [
+        'It generalises from a single example',
+        'It is about engineers rather than managers',
+        'It talks about deadlines',
+        'It refers to something that happened last year',
+      ],
+      multi: false,
+      correct: [0],
+    },
+  ],
+};
+
+function fallbackFor(section: McqSection): McqQuestion[] {
+  const bank = section === 'role' ? ROLE_FALLBACK : APTITUDE_FALLBACK[section];
+  return bank.map(q => ({
+    ...q,
+    section,
+    skill: q.skill ?? MCQ_SECTION_META[section].label,
+  }));
+}
+
 function mcqSettingsFor(candidate: Doc<'candidates'>, job: Doc<'jobs'> | null) {
   const round = roundsForCandidate(candidate, job).find(r => r.type === 'mcq');
   if (!round) return null;
@@ -198,6 +329,7 @@ export const generationContext = internalQuery({
     const job = await ctx.db.get(attempt.jobId);
     return {
       count: attempt.settings.questionCount,
+      sections: attempt.settings.sections ?? (['role'] as McqSection[]),
       jobTitle: job?.title ?? '',
       jobDescription: job?.description ?? '',
       requirements: job?.requirements ?? '',
@@ -227,18 +359,31 @@ export const generate = internalAction({
     });
     if (!context) return;
 
-    let questions: McqQuestion[] = [];
-    let source = 'gemini';
+    const quotas = sectionQuotas(context.sections, context.count);
+    const sectionBriefs = quotas
+      .map(
+        q =>
+          `- section "${q.section}": exactly ${q.count} question(s) on ${MCQ_SECTION_META[q.section].brief}`
+      )
+      .join('\n');
+
+    let generated: McqQuestion[] = [];
     try {
-      const prompt = `Write ${context.count} multiple-choice questions for a screening test.
-Base them on the job's required skills, and pitch the difficulty at the candidate's
-level from their resume summary. Test understanding and practical judgement, not trivia.
+      const prompt = `Write ${context.count} multiple-choice questions for a screening test,
+split into these sections:
+${sectionBriefs}
+Role-knowledge questions use the job's required skills and are pitched at the candidate's
+level from their resume summary; test understanding and practical judgement, not trivia.
+Aptitude questions (numerical, logical, verbal, critical) must NOT depend on the job's tech
+stack: anyone could answer them. Keep them unambiguous with exactly one correct option, and
+set them in everyday workplace situations.
 Rules:
-- 4 options each, plausible distractors, no "all of the above" / "none of the above".
-- About one in four questions has multiple correct answers (multi = true, 2-3 correct).
-- Other questions have exactly one correct answer (multi = false).
-- "correct" lists the 0-based indexes of the correct options.
-- "skill" is a 1-3 word skill label; "explanation" is one sentence.
+- 4 options each (verbal: exactly "True", "False", "Cannot say"), plausible distractors,
+  no "all of the above" / "none of the above".
+- In the role section only, about one in four questions has multiple correct answers
+  (multi = true, 2-3 correct). Every other question has exactly one (multi = false).
+- "correct" lists the 0-based indexes of the correct options. Double-check any arithmetic.
+- "section" is the section name. "skill" is a 1-3 word label; "explanation" is one sentence.
 - Never mention the candidate by name.
 
 Job title: ${context.jobTitle}
@@ -258,34 +403,52 @@ Candidate resume summary (JSON): ${context.resumeSummary.slice(0, 3000)}`;
                 options: { type: 'ARRAY', items: { type: 'STRING' } },
                 multi: { type: 'BOOLEAN' },
                 correct: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                section: { type: 'STRING', enum: [...MCQ_SECTIONS] },
                 skill: { type: 'STRING' },
                 explanation: { type: 'STRING' },
               },
-              required: ['prompt', 'options', 'multi', 'correct'],
+              required: ['prompt', 'options', 'multi', 'correct', 'section'],
             },
           },
         },
         required: ['questions'],
       });
-      questions = (result.questions ?? [])
-        .filter(isValidQuestion)
-        .map(q => ({
-          prompt: q.prompt,
-          options: q.options,
-          multi: q.multi,
-          correct: [...new Set(q.correct)],
-          skill: q.skill,
-          explanation: q.explanation,
-        }))
-        .slice(0, context.count);
+      generated = (result.questions ?? []).filter(isValidQuestion).map(q => ({
+        prompt: q.prompt,
+        options: q.options,
+        multi: q.multi,
+        correct: [...new Set(q.correct)],
+        section:
+          q.section && context.sections.includes(q.section)
+            ? q.section
+            : quotas[0].section,
+        skill: q.skill,
+        explanation: q.explanation,
+      }));
     } catch (error) {
       console.error('MCQ generation failed, using fallback bank:', error);
     }
 
-    if (questions.length < Math.min(3, context.count)) {
-      source = 'fallback';
-      questions = FALLBACK_QUESTIONS.slice(0, context.count);
+    // Keep each section at its quota; top up any shortfall from the fallback bank.
+    const questions: McqQuestion[] = [];
+    let fromFallback = 0;
+    for (const quota of quotas) {
+      const picked = generated
+        .filter(q => q.section === quota.section)
+        .slice(0, quota.count);
+      const topUp = fallbackFor(quota.section).slice(
+        0,
+        quota.count - picked.length
+      );
+      fromFallback += topUp.length;
+      questions.push(...picked, ...topUp);
     }
+    const source =
+      fromFallback === 0
+        ? 'gemini'
+        : fromFallback === questions.length
+          ? 'fallback'
+          : 'mixed';
 
     await ctx.runMutation(internal.mcq.saveQuestions, {
       attemptId,
@@ -311,6 +474,7 @@ export const getAttempt = query({
         options: q.options,
         multi: q.multi,
         skill: q.skill ?? null,
+        section: q.section ?? null,
       })),
       result:
         attempt.status === 'submitted'
@@ -417,6 +581,14 @@ export const submit = mutation({
       if (points[i] === 1) bySkill[key].correct += 1;
     });
 
+    const bySection: Record<string, { correct: number; total: number }> = {};
+    attempt.questions.forEach((q, i) => {
+      const key = q.section ?? 'role';
+      bySection[key] ??= { correct: 0, total: 0 };
+      bySection[key].total += 1;
+      if (points[i] === 1) bySection[key].correct += 1;
+    });
+
     await ctx.db.patch(args.candidateId, {
       mcqScore: score,
       mcqReport: JSON.stringify({
@@ -432,6 +604,7 @@ export const submit = mutation({
           ? Math.round((submittedAt - attempt.startedAt) / 1000)
           : null,
         bySkill,
+        bySection,
         proctoring,
         submittedAt,
       }),

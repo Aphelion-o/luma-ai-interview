@@ -6,13 +6,24 @@ export const roundTypeValidator = v.union(
   v.literal('resume'),
   v.literal('mcq'),
   v.literal('coding'),
-  v.literal('interview')
+  v.literal('interview'),
+  v.literal('personality')
+);
+
+export const mcqSectionValidator = v.union(
+  v.literal('role'),
+  v.literal('numerical'),
+  v.literal('logical'),
+  v.literal('verbal'),
+  v.literal('critical')
 );
 
 export const mcqSettingsValidator = v.object({
   questionCount: v.number(),
   timeLimitMinutes: v.number(),
   passMark: v.number(), // 0-100
+  // Which sections to draw questions from. Missing = role knowledge only.
+  sections: v.optional(v.array(mcqSectionValidator)),
 });
 
 export const roundValidator = v.object({
@@ -27,6 +38,7 @@ export const mcqQuestionValidator = v.object({
   multi: v.boolean(),
   correct: v.array(v.number()), // option indexes, never sent to the client
   skill: v.optional(v.string()),
+  section: v.optional(mcqSectionValidator),
   explanation: v.optional(v.string()),
 });
 
@@ -50,6 +62,8 @@ export default defineSchema({
     rounds: v.optional(v.array(roundValidator)),
     mcqScore: v.optional(v.number()), // 0-100, set on MCQ submit
     mcqReport: v.optional(v.string()), // JSON summary for the dashboard
+    personalityStartedAt: v.optional(v.number()),
+    personalityReport: v.optional(v.string()), // JSON: traits, quality, AI notes
   }).index('by_email', ['email']),
 
   jobs: defineTable({

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
+import { MCQ_SECTION_META } from '@/convex/assessmentData';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -418,13 +419,22 @@ const McqAssessmentPage: React.FC = () => {
                   Question {current + 1} of {attempt.questions.length}
                 </span>
                 <div className="flex gap-2">
-                  {question.skill && (
+                  {question.section && question.section !== 'role' ? (
                     <Badge
                       variant="outline"
-                      className="border-slate-700 text-slate-300"
+                      className="border-sky-700 text-sky-300"
                     >
-                      {question.skill}
+                      {MCQ_SECTION_META[question.section].label}
                     </Badge>
+                  ) : (
+                    question.skill && (
+                      <Badge
+                        variant="outline"
+                        className="border-slate-700 text-slate-300"
+                      >
+                        {question.skill}
+                      </Badge>
+                    )
                   )}
                   {question.multi && (
                     <Badge className="bg-purple-600/80 text-white">
@@ -434,7 +444,7 @@ const McqAssessmentPage: React.FC = () => {
                   )}
                 </div>
               </div>
-              <CardTitle className="pt-2 text-lg leading-relaxed text-white">
+              <CardTitle className="pt-2 text-lg leading-relaxed whitespace-pre-line text-white">
                 {question.prompt}
               </CardTitle>
             </CardHeader>

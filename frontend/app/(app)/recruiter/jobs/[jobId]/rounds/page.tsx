@@ -15,6 +15,11 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/convex/_generated/api';
 import { Id } from '@/convex/_generated/dataModel';
 import {
+  MCQ_SECTIONS,
+  MCQ_SECTION_META,
+  type McqSection,
+} from '@/convex/assessmentData';
+import {
   ADDABLE_ROUNDS,
   DEFAULT_MCQ_SETTINGS,
   ROUND_META,
@@ -49,29 +54,67 @@ function McqSettingsFields({
   settings: McqSettings;
   onChange: (next: McqSettings) => void;
 }) {
-  const fields: { key: keyof McqSettings; label: string; suffix: string }[] = [
+  const fields: {
+    key: 'questionCount' | 'timeLimitMinutes' | 'passMark';
+    label: string;
+    suffix: string;
+  }[] = [
     { key: 'questionCount', label: 'Questions', suffix: '' },
     { key: 'timeLimitMinutes', label: 'Time limit', suffix: 'min' },
     { key: 'passMark', label: 'Pass mark', suffix: '%' },
   ];
+  const sections = settings.sections ?? ['role'];
+  const toggleSection = (section: McqSection) => {
+    const next = sections.includes(section)
+      ? sections.filter(s => s !== section)
+      : MCQ_SECTIONS.filter(s => s === section || sections.includes(s));
+    if (next.length > 0) onChange({ ...settings, sections: next });
+  };
   return (
-    <div className="mt-3 grid grid-cols-3 gap-3">
-      {fields.map(f => (
-        <div key={f.key} className="space-y-1">
-          <Label className="text-muted-foreground text-xs">
-            {f.label}
-            {f.suffix && ` (${f.suffix})`}
-          </Label>
-          <Input
-            type="number"
-            min={0}
-            value={settings[f.key]}
-            onChange={e =>
-              onChange({ ...settings, [f.key]: Number(e.target.value) })
-            }
-          />
+    <div className="mt-3 space-y-3">
+      <div className="grid grid-cols-3 gap-3">
+        {fields.map(f => (
+          <div key={f.key} className="space-y-1">
+            <Label className="text-muted-foreground text-xs">
+              {f.label}
+              {f.suffix && ` (${f.suffix})`}
+            </Label>
+            <Input
+              type="number"
+              min={0}
+              value={settings[f.key]}
+              onChange={e =>
+                onChange({ ...settings, [f.key]: Number(e.target.value) })
+              }
+            />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1.5">
+        <Label className="text-muted-foreground text-xs">
+          Sections (questions are split evenly)
+        </Label>
+        <div className="flex flex-wrap gap-1.5">
+          {MCQ_SECTIONS.map(section => {
+            const on = sections.includes(section);
+            return (
+              <button
+                key={section}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggleSection(section)}
+                className={`rounded-full border px-3 py-1 text-xs transition-colors ${
+                  on
+                    ? 'border-primary bg-primary text-primary-foreground'
+                    : 'hover:bg-muted'
+                }`}
+              >
+                {MCQ_SECTION_META[section].label}
+              </button>
+            );
+          })}
         </div>
-      ))}
+      </div>
     </div>
   );
 }

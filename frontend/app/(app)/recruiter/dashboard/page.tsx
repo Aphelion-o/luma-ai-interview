@@ -22,6 +22,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { api } from '@/convex/_generated/api';
 import { Doc } from '@/convex/_generated/dataModel';
+import type { PersonalityReport } from '@/convex/assessmentData';
 import { ROUND_META, type RoundType } from '@/lib/rounds';
 
 import { useMemo, useState } from 'react';
@@ -70,6 +71,9 @@ function mapCandidate(
   );
   const job = jobMap.get(candidate.jobId);
   const mcq = safeJsonParse<McqReportData>(candidate.mcqReport);
+  const personality = safeJsonParse<PersonalityReport>(
+    candidate.personalityReport
+  );
   const rounds = (candidate.rounds ?? job?.rounds ?? DEFAULT_ROUNDS).map(
     r => r.type
   );
@@ -148,6 +152,7 @@ function mapCandidate(
       interviewDurationMinutes: interviewSummary?.duration ?? null,
       rounds,
       mcq,
+      personality,
       appliedDate: new Date(candidate._creationTime).toISOString(),
       status,
     },

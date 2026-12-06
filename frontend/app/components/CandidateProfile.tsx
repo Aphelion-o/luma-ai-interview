@@ -11,6 +11,14 @@ import {
 } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
+import {
+  MCQ_SECTION_META,
+  type PersonalityReport,
+  TRAITS,
+  TRAIT_KEYS,
+  type TraitKey,
+  isMcqSection,
+} from '@/convex/assessmentData';
 
 import {
   AlertTriangle,
@@ -19,6 +27,7 @@ import {
   CheckCircle,
   Clock,
   Code,
+  Heart,
   ListChecks,
   Mail,
   MessageSquare,
@@ -68,6 +77,7 @@ export interface McqReportData {
   source?: string;
   durationSeconds?: number | null;
   bySkill?: Record<string, { correct: number; total: number }>;
+  bySection?: Record<string, { correct: number; total: number }>;
   proctoring?: { violations?: number; flags?: number } | null;
 }
 
@@ -96,6 +106,7 @@ export interface DashboardCandidate {
   interviewDurationMinutes: number | null;
   rounds: string[];
   mcq: McqReportData | null;
+  personality: PersonalityReport | null;
   appliedDate: string;
   status: 'pending' | 'coding_completed' | 'interviewed' | 'rejected';
 }
@@ -410,6 +421,10 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
         <McqCard mcq={candidate.mcq} getScoreColor={getScoreColor} />
       )}
 
+      {(candidate.personality || candidate.rounds.includes('personality')) && (
+        <PersonalityCard report={candidate.personality} />
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -460,6 +475,11 @@ function McqCard({
   getScoreColor: (score: number) => string;
 }) {
   const skills = Object.entries(mcq?.bySkill ?? {});
+  const sections = Object.entries(mcq?.bySection ?? {}).filter(([key]) =>
+    isMcqSection(key)
+  );
+  const showSections =
+    sections.length > 1 || sections.some(([key]) => key !== 'role');
   return (
     <Card>
       <CardHeader>
@@ -531,6 +551,30 @@ function McqCard({
                 </Badge>
               )}
             </div>
+            {showSections && (
+              <div className="space-y-2">
+                <h4 className="text-sm font-medium">By section</h4>
+                {sections.map(([key, s]) => {
+                  const pct =
+                    s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0;
+                  return (
+                    <div key={key} className="space-y-1">
+                      <div className="flex justify-between text-xs">
+                        <span>
+                          {isMcqSection(key)
+                            ? MCQ_SECTION_META[key].label
+                            : key}
+                        </span>
+                        <span className="text-muted-foreground">
+                          {s.correct}/{s.total}
+                        </span>
+                      </div>
+                      <Progress value={pct} className="h-1.5" />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
             {skills.length > 0 && (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {skills.map(([skill, s]) => (
@@ -544,6 +588,141 @@ function McqCard({
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TraitBar({ trait, value }: { trait: TraitKey; value: number }) {
+  const meta = TRAITS[trait];
+  return (
+    <div className="space-y-1">
+      <div className="flex justify-between text-xs">
+        <span className={value < 50 ? 'font-medium' : 'text-muted-foreground'}>
+          {meta.low}
+        </span>
+        <span className="text-muted-foreground">{meta.label}</span>
+        <span className={value >= 50 ? 'font-medium' : 'text-muted-foreground'}>
+          {meta.high}
+        </span>
+      </div>
+      <div className="bg-muted relative h-2 rounded-full">
+        <div className="bg-border absolute top-0 left-1/2 h-2 w-px" />
+        <div
+          className="bg-primary absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow"
+          style={{ left: `${value}%` }}
+          title={`${value}/100`}
+        />
+      </div>
+    </div>
+  );
+}
+
+function PersonalityCard({ report }: { report: PersonalityReport | null }) {
+  const personality = TRAIT_KEYS.filter(k => TRAITS[k].group === 'personality');
+  const values = TRAIT_KEYS.filter(k => TRAITS[k].group === 'values');
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Heart className="h-5 w-5" />
+          Personality &amp; Work Values
+        </CardTitle>
+        <CardDescription>
+          Self-reported work style. No right answers; not used to pass or fail.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        {!report ? (
+          <p className="text-sm text-muted-foreground">Not taken yet.</p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <Badge
+                variant="outline"
+                className={
+                  report.quality.flags.length === 0
+                    ? 'border-green-200 bg-green-50 text-green-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-800'
+                }
+              >
+                {report.quality.flags.length === 0
+                  ? 'Answers look genuine'
+                  : 'Read with care'}
+              </Badge>
+              <Badge variant="outline">
+                Consistency {report.quality.consistency}%
+              </Badge>
+              {report.durationSeconds !== null && (
+                <Badge variant="outline">
+                  <Clock className="mr-1 h-3 w-3" />
+                  {Math.max(1, Math.round(report.durationSeconds / 60))} min
+                </Badge>
+              )}
+            </div>
+            {report.quality.flags.length > 0 && (
+              <ul className="space-y-1 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                {report.quality.flags.map(flag => (
+                  <li key={flag} className="flex items-start gap-1.5">
+                    <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                    {flag}
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="space-y-3">
+                <h4 className="text-sm font-medium">Personality</h4>
+                {personality.map(k => (
+                  <TraitBar key={k} trait={k} value={report.traits[k]} />
+                ))}
+              </div>
+              <div className="space-y-3">
+                <h4 className="text-sm font-medium">Work values</h4>
+                {values.map(k => (
+                  <TraitBar key={k} trait={k} value={report.traits[k]} />
+                ))}
+              </div>
+            </div>
+
+            <Separator />
+
+            {report.summarySource === 'pending' || !report.summary ? (
+              <p className="text-sm text-muted-foreground">
+                Writing the summary…
+              </p>
+            ) : (
+              <div className="space-y-3 text-sm">
+                <p>{report.summary}</p>
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                  {report.strengths && report.strengths.length > 0 && (
+                    <div>
+                      <h4 className="mb-1 font-medium">
+                        Where this style helps
+                      </h4>
+                      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                        {report.strengths.map(s => (
+                          <li key={s}>{s}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {report.probe && report.probe.length > 0 && (
+                    <div>
+                      <h4 className="mb-1 font-medium">Ask in the interview</h4>
+                      <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+                        {report.probe.map(p => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </>

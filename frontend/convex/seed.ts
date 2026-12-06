@@ -9,22 +9,34 @@ import {
   internalMutation,
   internalQuery,
 } from './_generated/server';
+import {
+  PERSONALITY_ITEMS,
+  type PersonalityReport,
+  TRAIT_KEYS,
+  ruleBasedSummary,
+  scorePersonality,
+} from './assessmentData';
 import { Round } from './rounds';
 
 const DEMO_EMAIL_DOMAIN = '@demo.luma.example';
 
 const MCQ = { questionCount: 8, timeLimitMinutes: 10, passMark: 60 };
 
-// Round pipelines: Frontend runs MCQ before coding, Backend runs it after coding,
+// Round pipelines: Frontend runs MCQ (role + aptitude) and the personality round before
+// coding, Backend runs MCQ after coding,
 // ML keeps no pipeline so it shows the legacy resume -> coding -> interview fallback.
 const PIPELINES: (Round[] | undefined)[] = [
   [
     { type: 'resume' },
     {
       type: 'mcq',
-      mcq: MCQ,
+      mcq: { ...MCQ, sections: ['role', 'logical', 'numerical'] },
       reason:
         'Quick check of React, TypeScript and web fundamentals at volume.',
+    },
+    {
+      type: 'personality',
+      reason: 'Mentoring role: understand how they like to work with others.',
     },
     { type: 'coding', reason: 'Builds UI logic daily, so test real code.' },
     {
@@ -392,8 +404,63 @@ function mcqResult(c: DemoCandidate, index: number) {
     source: 'seed',
     durationSeconds: mcq.timeLimitMinutes * 45,
     bySkill: {},
+    bySection: sectionSplit(mcq.sections ?? ['role'], total, correctCount),
     proctoring: { flags: index % 2, events: [] },
     submittedAt: Date.now(),
+  };
+}
+
+// Spread a seeded MCQ result across its sections (aptitude a little weaker).
+function sectionSplit(sections: string[], total: number, correct: number) {
+  const out: Record<string, { correct: number; total: number }> = {};
+  let left = correct;
+  sections.forEach((section, i) => {
+    const n =
+      Math.floor(total / sections.length) +
+      (i < total % sections.length ? 1 : 0);
+    const c = Math.min(
+      n,
+      i === sections.length - 1 ? left : Math.ceil(left * (n / total) + 0.5)
+    );
+    out[section] = { correct: Math.max(0, Math.min(n, c)), total: n };
+    left -= out[section].correct;
+  });
+  return out;
+}
+
+// Demo personality results for candidates who are past that round.
+function personalityResult(
+  c: DemoCandidate,
+  index: number
+): PersonalityReport | undefined {
+  const rounds = PIPELINES[c.job];
+  if (!rounds || c.score === undefined) return undefined;
+  const at = rounds.findIndex(r => r.type === 'personality');
+  if (at < 0) return undefined;
+  const codingAt = rounds.findIndex(r => r.type === 'coding');
+  const reached =
+    c.stage === 'interviewed' ||
+    ((c.stage === 'coding' || c.stage === 'violations') && at < codingAt);
+  if (!reached) return undefined;
+
+  // Each seeded candidate gets a stable, different profile.
+  const target = Object.fromEntries(
+    TRAIT_KEYS.map((k, t) => [k, 1 + ((index * 7 + t * 5) % 5)])
+  );
+  const answers = PERSONALITY_ITEMS.map((item, i) => {
+    if (item.trait === 'check') return 4;
+    const base = Math.min(
+      5,
+      Math.max(1, target[item.trait] + ((i % 3) - 1) * (i % 2))
+    );
+    return item.reverse ? 6 - base : base;
+  });
+  const scored = scorePersonality(answers, 240 + index * 35);
+  return {
+    ...scored,
+    ...ruleBasedSummary(scored.traits),
+    answeredAt: Date.now(),
+    summarySource: 'seed',
   };
 }
 
@@ -494,7 +561,9 @@ export const insertCandidate = internalMutation({
   handler: async (ctx, { index, jobId, resumeId }) => {
     const c = CANDIDATES[index];
     const mcq = mcqResult(c, index);
+    const personality = personalityResult(c, index);
     return await ctx.db.insert('candidates', {
+      personalityReport: personality ? JSON.stringify(personality) : undefined,
       rounds: PIPELINES[c.job],
       mcqScore: mcq?.score,
       mcqReport: mcq ? JSON.stringify(mcq) : undefined,
