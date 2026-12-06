@@ -36,8 +36,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 
-const LANGUAGES = ['javascript', 'python', 'java'] as const;
-type Language = (typeof LANGUAGES)[number];
+type Language = 'javascript' | 'python' | 'java';
 
 // Render `inline code` spans from the question description.
 const renderDescription = (text: string) =>
@@ -78,6 +77,7 @@ interface AntiCheatEvent {
 }
 
 const EVENT_LABELS: Record<string, string> = {
+  PHONE_DETECTED: 'Phone visible on camera',
   MULTIPLE_FACES: 'Multiple faces',
   NO_FACE_DETECTED: 'No face detected',
   LOOKING_AWAY: 'Looking away',
@@ -371,6 +371,18 @@ const CodingAssessmentPage: React.FC = () => {
   const handleCheatingDetected = useCallback(
     (event: string) => {
       switch (event) {
+        case 'PHONE_DETECTED':
+          if (!latestStateRef.current.isLocked) {
+            latestStateRef.current.antiCheatEvents = [
+              ...latestStateRef.current.antiCheatEvents,
+              {
+                type: 'PHONE_DETECTED',
+                timestamp: Date.now(),
+                severity: 'flag',
+              },
+            ];
+          }
+          break;
         case 'MULTIPLE_FACES':
           raiseViolation(
             'CAMERA_VIOLATION',

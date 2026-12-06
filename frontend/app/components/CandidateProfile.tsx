@@ -82,7 +82,16 @@ export interface McqReportData {
   durationSeconds?: number | null;
   bySkill?: Record<string, { correct: number; total: number }>;
   bySection?: Record<string, { correct: number; total: number }>;
-  proctoring?: { violations?: number; flags?: number } | null;
+  proctoring?: {
+    violations?: number;
+    flags?: number;
+    events?: {
+      type: string;
+      timestamp: number;
+      details?: string;
+      severity?: 'flag' | 'violation';
+    }[];
+  } | null;
 }
 
 export interface DashboardCandidate {
@@ -582,7 +591,11 @@ function McqCard({
                 <Badge variant="outline">
                   <Shield className="mr-1 h-3 w-3" />
                   {mcq.proctoring.violations ?? 0} violations ·{' '}
-                  {mcq.proctoring.flags ?? 0} flags
+                  {(mcq.proctoring.flags ?? 0) +
+                    (mcq.proctoring.events?.filter(
+                      event => event.type === 'PHONE_DETECTED'
+                    ).length ?? 0)}{' '}
+                  flags
                 </Badge>
               )}
             </div>

@@ -120,7 +120,11 @@ function mapCandidate(
   }
 
   const { status: proctoringStatus, totalIssues } =
-    computeOverallProctoringStatus(codingReport, interviewSummary);
+    computeOverallProctoringStatus(
+      codingReport,
+      interviewSummary,
+      mcq?.proctoring
+    );
 
   let status: DashboardCandidate['status'] = 'pending';
   if (codingReport?.reason === 'VIOLATIONS') {
@@ -420,6 +424,7 @@ export default function RecruiterDashboard() {
               <IntegrityProctoringSection
                 codingReport={selectedCandidate.codingReport}
                 interviewSummary={selectedCandidate.interviewSummary}
+                mcqProctoring={selectedCandidate.profile.mcq?.proctoring}
               />
             </div>
           ) : (

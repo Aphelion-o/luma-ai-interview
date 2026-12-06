@@ -9,7 +9,11 @@ import React, {
   useState,
 } from 'react';
 
-import { FaceDetector, FilesetResolver } from '@mediapipe/tasks-vision';
+import {
+  FaceDetector,
+  FilesetResolver,
+  ObjectDetector,
+} from '@mediapipe/tasks-vision';
 
 interface CameraComponentProps {
   onCheatingDetected: (event: string) => void;
@@ -25,22 +29,35 @@ const MEDIAPIPE_WASM_URL =
   'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.2.3/wasm';
 const BLAZE_FACE_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+const PHONE_MODEL_URL =
+  'https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite';
 
 const SUSTAINED_VIOLATION_MS = 1500;
 
 type LiveStatus =
-  | 'OK'
-  | 'LOADING'
-  | 'LOOKING_AWAY'
-  | 'NO_FACE_DETECTED'
-  | 'MULTIPLE_FACES';
+  'OK' | 'LOADING' | 'LOOKING_AWAY' | 'NO_FACE_DETECTED' | 'MULTIPLE_FACES';
 
-const LIVE_STATUS_STYLE: Record<LiveStatus, { label: string; className: string }> = {
+const LIVE_STATUS_STYLE: Record<
+  LiveStatus,
+  { label: string; className: string }
+> = {
   OK: { label: 'Face detected', className: 'bg-emerald-500/90 text-white' },
-  LOADING: { label: 'Starting camera…', className: 'bg-slate-700/90 text-slate-100' },
-  LOOKING_AWAY: { label: 'Looking away', className: 'bg-amber-500/90 text-black' },
-  NO_FACE_DETECTED: { label: 'No face detected', className: 'bg-red-600/90 text-white' },
-  MULTIPLE_FACES: { label: 'Multiple faces', className: 'bg-red-600/90 text-white' },
+  LOADING: {
+    label: 'Starting camera…',
+    className: 'bg-slate-700/90 text-slate-100',
+  },
+  LOOKING_AWAY: {
+    label: 'Looking away',
+    className: 'bg-amber-500/90 text-black',
+  },
+  NO_FACE_DETECTED: {
+    label: 'No face detected',
+    className: 'bg-red-600/90 text-white',
+  },
+  MULTIPLE_FACES: {
+    label: 'Multiple faces',
+    className: 'bg-red-600/90 text-white',
+  },
 };
 
 function LiveStatusChip({ status }: { status: LiveStatus }) {
@@ -62,6 +79,12 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
     const streamRef = useRef<MediaStream | null>(null);
     const animationFrameRef = useRef<number | null>(null);
     const detectorRef = useRef<FaceDetector | null>(null);
+    const phoneDetectorRef = useRef<ObjectDetector | null>(null);
+    const phoneDetectionRef = useRef<{
+      since: number | null;
+      lastEmittedAt: number;
+    }>({ since: null, lastEmittedAt: 0 });
+    const lastPhoneCheckAtRef = useRef(0);
     const onCheatingDetectedRef = useRef(onCheatingDetected);
     const pendingViolationRef = useRef<{ type: string; since: number } | null>(
       null
@@ -100,6 +123,7 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
       }
 
       pendingViolationRef.current = null;
+      phoneDetectionRef.current.since = null;
       setIsCameraInitialized(false);
     }, []);
 
@@ -160,6 +184,26 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
 
           detectorRef.current = detector;
           setFaceDetector(detector);
+
+          try {
+            const phoneDetector = await ObjectDetector.createFromOptions(
+              vision,
+              {
+                baseOptions: { modelAssetPath: PHONE_MODEL_URL },
+                runningMode: 'VIDEO',
+                categoryAllowlist: ['cell phone'],
+                scoreThreshold: 0.5,
+                maxResults: 1,
+              }
+            );
+            if (cancelled) {
+              phoneDetector.close();
+              return;
+            }
+            phoneDetectorRef.current = phoneDetector;
+          } catch (error) {
+            console.error('Error initializing phone object detector:', error);
+          }
         } catch (error) {
           console.error('Error initializing MediaPipe:', error);
         }
@@ -173,14 +217,16 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
           detectorRef.current.close();
           detectorRef.current = null;
         }
+        if (phoneDetectorRef.current) {
+          phoneDetectorRef.current.close();
+          phoneDetectorRef.current = null;
+        }
       };
     }, []);
 
     useEffect(() => {
       if (faceDetector && isActive) {
         startCamera();
-      } else if (!isActive) {
-        stopCamera();
       }
 
       return () => {
@@ -262,6 +308,37 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
 
             emitIfSustained(violationType, now);
             updateLiveStatus(violationType ?? 'OK');
+
+            const phoneDetector = phoneDetectorRef.current;
+            if (phoneDetector && now - lastPhoneCheckAtRef.current >= 800) {
+              lastPhoneCheckAtRef.current = now;
+              try {
+                const phoneDetected = phoneDetector
+                  .detectForVideo(video, now)
+                  .detections.some(detection =>
+                    detection.categories.some(
+                      category => category.categoryName === 'cell phone'
+                    )
+                  );
+                const phoneState = phoneDetectionRef.current;
+                if (phoneDetected) {
+                  phoneState.since ??= now;
+                  if (
+                    now - phoneState.since >= SUSTAINED_VIOLATION_MS &&
+                    now - phoneState.lastEmittedAt >= WARNING_COOLDOWN_MS
+                  ) {
+                    phoneState.lastEmittedAt = now;
+                    onCheatingDetectedRef.current('PHONE_DETECTED');
+                  }
+                } else {
+                  phoneState.since = null;
+                }
+              } catch (error) {
+                console.error('Phone object detection failed:', error);
+                phoneDetector.close();
+                phoneDetectorRef.current = null;
+              }
+            }
           }
         }
 

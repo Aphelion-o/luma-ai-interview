@@ -212,7 +212,16 @@ const McqAssessmentPage: React.FC = () => {
 
   const handleCheatingDetected = useCallback(
     (event: string) => {
-      if (event === 'MULTIPLE_FACES') {
+      if (event === 'PHONE_DETECTED') {
+        if (!stateRef.current.isLocked) {
+          stateRef.current.events.push({
+            type: 'PHONE_DETECTED',
+            severity: 'flag',
+            details: event,
+            timestamp: Date.now(),
+          });
+        }
+      } else if (event === 'MULTIPLE_FACES') {
         logEvent(
           'CAMERA_VIOLATION',
           'violation',

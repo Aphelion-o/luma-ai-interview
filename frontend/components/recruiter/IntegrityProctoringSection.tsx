@@ -57,6 +57,12 @@ export interface VideoProctoringData {
   events?: InterviewProctorEvent[];
 }
 
+export interface McqProctoringData {
+  flags?: number;
+  violations?: number;
+  events?: CodingAntiCheatEvent[];
+}
+
 export interface InterviewSummaryData {
   summary?: string;
   transcript?: string;
@@ -84,7 +90,8 @@ export function parseVideoProctoring(
 
   const record = obj as Record<string, unknown>;
   const attentionPct =
-    typeof record.attentionPct === 'number' && Number.isFinite(record.attentionPct)
+    typeof record.attentionPct === 'number' &&
+    Number.isFinite(record.attentionPct)
       ? record.attentionPct
       : undefined;
   const secondsObserved =
@@ -129,7 +136,8 @@ export function parseVideoProctoring(
           kind: typeof item.kind === 'string' ? item.kind : 'UNKNOWN',
           phase: typeof item.phase === 'string' ? item.phase : undefined,
           startedAt:
-            typeof item.startedAt === 'number' && Number.isFinite(item.startedAt)
+            typeof item.startedAt === 'number' &&
+            Number.isFinite(item.startedAt)
               ? item.startedAt
               : 0,
           endedAt:
@@ -173,6 +181,7 @@ const EVENT_LABELS: Record<string, string> = {
   COPY_BLOCKED: 'Copy blocked',
   DROP_BLOCKED: 'Drop blocked',
   MULTIPLE_MONITORS: 'Second display connected',
+  PHONE_DETECTED: 'Phone visible on camera',
 };
 
 const REASON_LABELS: Record<
@@ -222,7 +231,8 @@ export function classifyEventSeverity(
 
 export function computeOverallProctoringStatus(
   codingReport: CodingReportData | null,
-  interviewSummary: InterviewSummaryData | null
+  interviewSummary: InterviewSummaryData | null,
+  mcqProctoring?: McqProctoringData | null
 ): {
   status: 'clean' | 'minor_issues' | 'major_issues';
   totalIssues: number;
@@ -242,7 +252,14 @@ export function computeOverallProctoringStatus(
   ).length;
   const attentionPct = vp?.attentionPct ?? null;
 
-  const totalIssues = warnings + interviewEvents.length;
+  const mcqPhoneFlags =
+    mcqProctoring?.events?.filter(event => event.type === 'PHONE_DETECTED')
+      .length ?? 0;
+  const totalIssues =
+    warnings +
+    interviewEvents.length +
+    (mcqProctoring?.flags ?? 0) +
+    mcqPhoneFlags;
 
   let status: 'clean' | 'minor_issues' | 'major_issues' = 'clean';
   if (
@@ -257,7 +274,8 @@ export function computeOverallProctoringStatus(
     warnings > 0 ||
     codingEvents.length > 0 ||
     interviewEvents.length > 0 ||
-    (attentionPct !== null && attentionPct < 90)
+    (attentionPct !== null && attentionPct < 90) ||
+    totalIssues > warnings + interviewEvents.length
   ) {
     status = 'minor_issues';
   }
@@ -298,15 +316,29 @@ interface TimelineEntry {
 interface IntegrityProctoringSectionProps {
   codingReport: CodingReportData | null;
   interviewSummary: InterviewSummaryData | null;
+  mcqProctoring?: McqProctoringData | null;
 }
 
 export default function IntegrityProctoringSection({
   codingReport,
   interviewSummary,
+  mcqProctoring,
 }: IntegrityProctoringSectionProps) {
   const codingEvents = Array.isArray(codingReport?.antiCheatEvents)
     ? codingReport.antiCheatEvents
     : [];
+  const mcqEvents = mcqProctoring?.events ?? [];
+  const mcqFlags =
+    (mcqProctoring?.flags ?? 0) +
+    mcqEvents.filter(event => event.type === 'PHONE_DETECTED').length;
+  const mcqViolations = mcqProctoring?.violations ?? 0;
+  const mcqTimeline: TimelineEntry[] = mcqEvents.map((event, idx) => ({
+    id: `mcq-${idx}`,
+    offsetLabel: '--:--',
+    label: formatEventLabel(event.type),
+    details: event.type === 'PHONE_DETECTED' ? null : (event.details ?? null),
+    severity: classifyEventSeverity(event.type, event.details, event.severity),
+  }));
 
   const codingStartMs =
     typeof codingReport?.completedAt === 'number' &&
@@ -395,14 +427,18 @@ export default function IntegrityProctoringSection({
     };
   });
 
-  const interviewCounts: Record<string, number> = { ...(vp?.eventCounts ?? {}) };
+  const interviewCounts: Record<string, number> = {
+    ...(vp?.eventCounts ?? {}),
+  };
   let interviewFlags = 0;
   let interviewViolations = 0;
   for (const ev of interviewEvents) {
     if (!vp?.eventCounts || Object.keys(vp.eventCounts).length === 0) {
       interviewCounts[ev.kind] = (interviewCounts[ev.kind] ?? 0) + 1;
     }
-    if (classifyEventSeverity(ev.kind, ev.detail, ev.severity) === 'violation') {
+    if (
+      classifyEventSeverity(ev.kind, ev.detail, ev.severity) === 'violation'
+    ) {
       interviewViolations += 1;
     } else {
       interviewFlags += 1;
@@ -410,10 +446,10 @@ export default function IntegrityProctoringSection({
   }
 
   const reasonInfo = codingReport?.reason
-    ? REASON_LABELS[codingReport.reason] ?? {
+    ? (REASON_LABELS[codingReport.reason] ?? {
         label: formatEventLabel(codingReport.reason),
         tone: 'neutral' as const,
-      }
+      })
     : null;
 
   return (
@@ -424,8 +460,8 @@ export default function IntegrityProctoringSection({
           Integrity / Proctoring
         </CardTitle>
         <CardDescription>
-          Combined anti-cheat and video proctoring signals across both assessment
-          rounds
+          Combined anti-cheat and video proctoring signals across both
+          assessment rounds
         </CardDescription>
       </CardHeader>
       <CardContent className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -509,6 +545,35 @@ export default function IntegrityProctoringSection({
             </>
           )}
         </div>
+
+        {mcqProctoring && (
+          <div className="space-y-4">
+            <h4 className="flex items-center gap-2 font-semibold">
+              <Shield className="h-4 w-4 text-muted-foreground" />
+              MCQ round
+            </h4>
+            <div className="flex flex-wrap gap-2">
+              <Badge variant="outline">
+                {mcqViolations}{' '}
+                {mcqViolations === 1 ? 'violation' : 'violations'}
+              </Badge>
+              <Badge variant="outline">
+                {mcqFlags} {mcqFlags === 1 ? 'flag' : 'flags'}
+              </Badge>
+            </div>
+            {mcqTimeline.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                No anti-cheat events recorded during the MCQ round.
+              </p>
+            ) : (
+              <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
+                {mcqTimeline.map(item => (
+                  <TimelineRow key={item.id} item={item} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* AI Interview */}
         <div className="space-y-4">
