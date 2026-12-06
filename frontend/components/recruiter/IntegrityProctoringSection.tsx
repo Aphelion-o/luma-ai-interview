@@ -255,9 +255,11 @@ export function computeOverallProctoringStatus(
   const mcqPhoneFlags =
     mcqProctoring?.events?.filter(event => event.type === 'PHONE_DETECTED')
       .length ?? 0;
+  const mcqViolations = mcqProctoring?.violations ?? 0;
   const totalIssues =
     warnings +
     interviewEvents.length +
+    mcqViolations +
     (mcqProctoring?.flags ?? 0) +
     mcqPhoneFlags;
 
@@ -267,6 +269,7 @@ export function computeOverallProctoringStatus(
     warnings >= 5 ||
     codingViolations >= 2 ||
     interviewViolations >= 2 ||
+    mcqViolations >= 2 ||
     (attentionPct !== null && attentionPct < 70)
   ) {
     status = 'major_issues';
@@ -274,6 +277,7 @@ export function computeOverallProctoringStatus(
     warnings > 0 ||
     codingEvents.length > 0 ||
     interviewEvents.length > 0 ||
+    mcqViolations > 0 ||
     (attentionPct !== null && attentionPct < 90) ||
     totalIssues > warnings + interviewEvents.length
   ) {

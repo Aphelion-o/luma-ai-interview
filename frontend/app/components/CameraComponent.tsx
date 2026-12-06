@@ -83,7 +83,7 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
     const phoneDetectionRef = useRef<{
       since: number | null;
       lastEmittedAt: number;
-    }>({ since: null, lastEmittedAt: 0 });
+    }>({ since: null, lastEmittedAt: -Infinity });
     const lastPhoneCheckAtRef = useRef(0);
     const onCheatingDetectedRef = useRef(onCheatingDetected);
     const pendingViolationRef = useRef<{ type: string; since: number } | null>(
@@ -251,7 +251,8 @@ const CameraComponent = forwardRef<CameraComponentRef, CameraComponentProps>(
           return;
         }
 
-        const lastEmitted = lastEmittedAtRef.current[violationType] ?? 0;
+        const lastEmitted =
+          lastEmittedAtRef.current[violationType] ?? -Infinity;
         if (now - lastEmitted >= WARNING_COOLDOWN_MS) {
           lastEmittedAtRef.current[violationType] = now;
           onCheatingDetectedRef.current(violationType);
