@@ -23,6 +23,10 @@ import { Input } from '@/components/ui/input';
 import { api } from '@/convex/_generated/api';
 import { Doc } from '@/convex/_generated/dataModel';
 import type { PersonalityReport } from '@/convex/assessmentData';
+import {
+  type CodingTimeComparison,
+  getCodingTimeComparisons,
+} from '@/lib/codingTime';
 import { ROUND_META, type RoundType } from '@/lib/rounds';
 
 import { useMemo, useState } from 'react';
@@ -60,7 +64,8 @@ const DEFAULT_ROUNDS: { type: RoundType }[] = [
 
 function mapCandidate(
   candidate: Doc<'candidates'>,
-  jobMap: Map<string, Doc<'jobs'>>
+  jobMap: Map<string, Doc<'jobs'>>,
+  codingTimeComparison: CodingTimeComparison | null
 ): MappedCandidate {
   const resumeSummary = safeJsonParse<ParsedResumeSummary>(
     candidate.resumeSummary
@@ -142,6 +147,7 @@ function mapCandidate(
       codingSummaryText,
       codingGrading: grading,
       codingTestCases: testCases,
+      codingTimeComparison,
       proctoringLogs: {
         violations: totalIssues,
         durationSeconds: codingReport?.duration ?? 0,
@@ -175,7 +181,10 @@ export default function RecruiterDashboard() {
     for (const job of jobs ?? []) {
       jobMap.set(job._id, job);
     }
-    return rawCandidates.map(c => mapCandidate(c, jobMap));
+    const codingTimeComparisons = getCodingTimeComparisons(rawCandidates);
+    return rawCandidates.map(c =>
+      mapCandidate(c, jobMap, codingTimeComparisons.get(c._id) ?? null)
+    );
   }, [rawCandidates, jobs]);
 
   const filteredCandidates = candidates.filter(

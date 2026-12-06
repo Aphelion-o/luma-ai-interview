@@ -19,6 +19,10 @@ import {
   type TraitKey,
   isMcqSection,
 } from '@/convex/assessmentData';
+import {
+  type CodingTimeComparison,
+  formatCodingDuration,
+} from '@/lib/codingTime';
 
 import {
   AlertTriangle,
@@ -96,6 +100,7 @@ export interface DashboardCandidate {
   codingSummaryText: string | null;
   codingGrading: CodingReportGrading | null;
   codingTestCases: CodingReportTestCase[];
+  codingTimeComparison: CodingTimeComparison | null;
   proctoringLogs: {
     violations: number;
     durationSeconds: number;
@@ -325,6 +330,35 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
 
             {candidate.codingPassRate !== null && (
               <Progress value={candidate.codingPassRate} className="h-2" />
+            )}
+
+            {candidate.codingTimeComparison && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Solved in{' '}
+                  {formatCodingDuration(
+                    candidate.codingTimeComparison.durationSeconds
+                  )}{' '}
+                  · average{' '}
+                  {formatCodingDuration(
+                    candidate.codingTimeComparison.averageDurationSeconds
+                  )}{' '}
+                  across {candidate.codingTimeComparison.groupSize}{' '}
+                  {candidate.codingTimeComparison.groupSize === 1
+                    ? 'candidate'
+                    : 'candidates'}{' '}
+                  on the {candidate.codingTimeComparison.basis}
+                </p>
+                {candidate.codingTimeComparison.label ===
+                  'much faster than average' && (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-200 bg-amber-50 text-amber-800"
+                  >
+                    Much faster than usual
+                  </Badge>
+                )}
+              </div>
             )}
 
             {candidate.codingTestCases.length > 0 && (
