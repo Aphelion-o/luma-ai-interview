@@ -308,7 +308,10 @@ world hello
       { input: 'a good   example', expectedOutput: 'example good a' },
       { input: 'single', expectedOutput: 'single' },
       { input: '   one   two   three   ', expectedOutput: 'three two one' },
-      { input: 'coding interview prep', expectedOutput: 'prep interview coding' },
+      {
+        input: 'coding interview prep',
+        expectedOutput: 'prep interview coding',
+      },
       { input: '1 2 3 4 5', expectedOutput: '5 4 3 2 1' },
     ],
     starterCode: {
@@ -753,6 +756,22 @@ export const startCodingSession = mutation({
       timeLimitSeconds: CODING_TIME_LIMIT_SECONDS,
       serverNow,
     };
+  },
+});
+
+// Demo: called when the candidate presses Start, so a retake gets a new
+// question and a full clock instead of resuming an expired session.
+export const restartCodingSession = mutation({
+  args: { candidateId: v.id('candidates') },
+  returns: v.null(),
+  handler: async (ctx, { candidateId }) => {
+    const candidate = await ctx.db.get(candidateId);
+    if (!candidate) throw new Error(`Candidate not found: ${candidateId}`);
+    await ctx.db.patch(candidateId, {
+      codingQuestionId: undefined,
+      codingStartedAt: undefined,
+    });
+    return null;
   },
 });
 

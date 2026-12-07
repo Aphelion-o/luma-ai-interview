@@ -194,3 +194,19 @@ You'll need multiple terminals open simultaneously.
 13. **(Candidate)** Completes the interview or hangs up.
 14. **(System)** The AI Agent generates an interview summary and saves it along with the transcript to the candidate's record in Convex. The candidate is redirected to `/interview-complete`.
 15. **(Recruiter)** Accesses the dashboard (`/recruiter/dashboard` or `/coding/result`) to view candidate lists, scores, coding reports, interview summaries, and transcripts.
+
+## Demo data
+
+This repo is a proof of concept. Every round can be retaken any number of times:
+pressing Start always begins a fresh run with a full clock, and the latest result
+replaces that round's result on the recruiter dashboard. Nothing locks a candidate out.
+
+```bash
+cd frontend
+npx convex run seed:run              # wipe the DB and load mock jobs + candidates
+npx convex run seed:testCandidate    # links for the live-demo "Test Candidate"
+npx convex run seed:roundsCandidate '{"name":"Arjun Mehta"}'  # fresh candidate, no round results yet
+```
+
+`seed:run` deletes everything except the coding question bank (which it re-seeds),
+so take a backup first if you need the data: `npx convex export --path backup.zip`.

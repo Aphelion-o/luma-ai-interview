@@ -40,15 +40,13 @@ export const getState = query({
   },
 });
 
-// Records when the candidate first opened the questionnaire (reloads keep it).
+// Records when the candidate started this run. Demo: every start is a fresh run.
 export const begin = mutation({
   args: { candidateId: v.id('candidates') },
   handler: async (ctx, { candidateId }) => {
     const candidate = await ctx.db.get(candidateId);
     if (!candidate) throw new ConvexError('NOT_FOUND');
-    if (candidate.personalityStartedAt === undefined) {
-      await ctx.db.patch(candidateId, { personalityStartedAt: Date.now() });
-    }
+    await ctx.db.patch(candidateId, { personalityStartedAt: Date.now() });
     return null;
   },
 });
@@ -61,9 +59,7 @@ export const submit = mutation({
   handler: async (ctx, { candidateId, answers }) => {
     const candidate = await ctx.db.get(candidateId);
     if (!candidate) throw new ConvexError('NOT_FOUND');
-    if (candidate.personalityReport !== undefined) {
-      return { alreadySubmitted: true };
-    }
+    // Demo: retakes are allowed; the latest answers replace the report.
     if (
       answers.length !== PERSONALITY_ITEMS.length ||
       answers.some(a => !Number.isInteger(a) || a < 1 || a > 5)

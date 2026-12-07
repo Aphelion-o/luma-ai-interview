@@ -19,14 +19,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 import { useMutation, useQuery } from 'convex/react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  CheckCircle,
-  Heart,
-  Loader2,
-  Send,
-} from 'lucide-react';
+import { ArrowLeft, ArrowRight, Heart, Loader2, Send } from 'lucide-react';
 import { toast } from 'sonner';
 
 const PAGE_SIZE = 6;
@@ -97,25 +90,6 @@ export default function PersonalityPage() {
       <div className="flex min-h-[50vh] items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
       </div>
-    );
-  }
-
-  if (state.submitted) {
-    return (
-      <Card className="mx-auto mt-16 w-full max-w-md text-center">
-        <CardContent className="space-y-4 pt-8">
-          <CheckCircle className="mx-auto h-12 w-12 text-green-600" />
-          <p className="font-medium">You have already completed this round.</p>
-          <Button
-            onClick={() =>
-              router.push(nextRoundPath('personality', candidateId))
-            }
-          >
-            Continue
-            <ArrowRight className="ml-2 h-4 w-4" />
-          </Button>
-        </CardContent>
-      </Card>
     );
   }
 

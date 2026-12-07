@@ -1,4 +1,6 @@
-// MCQ round: Gemini writes questions from the JD + resume summary, cached per candidate.
+// MCQ round: Gemini writes questions from the JD + resume summary.
+// Demo repo: every Start makes a fresh attempt, so the round can be retaken any time.
+// The latest submitted attempt is what the recruiter dashboard shows.
 // Answer keys stay on the server; the client only ever sees prompts and options.
 import { ConvexError, Infer, v } from 'convex/values';
 
@@ -265,6 +267,7 @@ async function attemptFor(
   return await ctx.db
     .query('mcqAttempts')
     .withIndex('by_candidate', q => q.eq('candidateId', candidateId))
+    .order('desc')
     .first();
 }
 
@@ -295,12 +298,19 @@ function isValidQuestion(q: McqQuestion): boolean {
   return true;
 }
 
-// Candidate-facing: creates the attempt once and kicks off generation.
+// Candidate-facing: starts a new attempt and kicks off generation.
+// Reuses the latest attempt only while it hasn't started yet (e.g. double effects).
 export const prepare = mutation({
   args: { candidateId: v.id('candidates') },
   handler: async (ctx, { candidateId }) => {
     const existing = await attemptFor(ctx, candidateId);
-    if (existing) return existing._id;
+    if (
+      existing &&
+      (existing.status === 'generating' ||
+        (existing.status === 'ready' && existing.startedAt === undefined))
+    ) {
+      return existing._id;
+    }
 
     const candidate = await ctx.db.get(candidateId);
     if (!candidate) throw new Error(`Candidate not found: ${candidateId}`);
@@ -621,7 +631,7 @@ export const reset = internalMutation({
     const attempts = await ctx.db
       .query('mcqAttempts')
       .withIndex('by_candidate', q => q.eq('candidateId', candidateId))
-      .take(10);
+      .collect();
     for (const a of attempts) await ctx.db.delete(a._id);
     await ctx.db.patch(candidateId, {
       mcqScore: undefined,

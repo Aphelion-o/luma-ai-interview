@@ -99,9 +99,13 @@ const McqAssessmentPage: React.FC = () => {
     flagCount: 0,
   });
 
-  // Create the attempt if the candidate came here directly.
+  // Demo: a finished attempt never blocks a retake. If the latest attempt is
+  // already submitted when the page opens (or none exists), start a new one.
   useEffect(() => {
-    if (candidateId && attempt === null) {
+    if (!candidateId || attempt === undefined || stateRef.current.isLocked) {
+      return;
+    }
+    if (attempt === null || attempt.status === 'submitted') {
       prepare({ candidateId }).catch(error => {
         console.error('Failed to prepare MCQ round:', error);
         toast.error('This job has no MCQ round.');
@@ -110,7 +114,6 @@ const McqAssessmentPage: React.FC = () => {
   }, [candidateId, attempt, prepare]);
 
   const isReady = attempt?.status === 'ready';
-  const isSubmitted = attempt?.status === 'submitted';
 
   // Start (or resume) the server clock once questions exist.
   useEffect(() => {
@@ -160,13 +163,6 @@ const McqAssessmentPage: React.FC = () => {
     },
     [candidateId, submit, router]
   );
-
-  // Already submitted (e.g. back button): go to the result page.
-  useEffect(() => {
-    if (isSubmitted && candidateId && !stateRef.current.isLocked) {
-      router.replace(`/mcq/result?candidateId=${candidateId}`);
-    }
-  }, [isSubmitted, candidateId, router]);
 
   useEffect(() => {
     if (!session || isLocked) return;

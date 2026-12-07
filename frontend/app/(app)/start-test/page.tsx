@@ -80,6 +80,7 @@ const StartTestPage: React.FC = () => {
     candidateId ? { id: candidateId } : 'skip'
   );
   const prepareMcq = useMutation(api.mcq.prepare);
+  const restartCoding = useMutation(api.coding.restartCodingSession);
 
   // Start generating MCQ questions while the candidate reads the guidelines.
   useEffect(() => {
@@ -175,6 +176,21 @@ const StartTestPage: React.FC = () => {
     }
 
     setIsLoading(true);
+
+    // Demo: every Start is a fresh run with a full clock, never a resumed one.
+    if (isMcq) {
+      try {
+        localStorage.removeItem(`mcq-answers:${candidateId}`);
+      } catch {
+        // Storage can be unavailable; nothing to clear then.
+      }
+    } else {
+      try {
+        await restartCoding({ candidateId });
+      } catch (error) {
+        console.error('Failed to reset coding session:', error);
+      }
+    }
 
     // Enable fullscreen before starting
     try {

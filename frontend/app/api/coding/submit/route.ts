@@ -45,8 +45,6 @@ type GradingBundle = {
   hiddenTests: TestCaseSpec[];
   startedAt: number | null;
   timeLimitSeconds: number;
-  isTest: boolean;
-  alreadySubmitted: boolean;
 };
 
 type GradedTestResult = {
@@ -280,13 +278,6 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { message: 'Failed to load grading bundle' },
       { status: 500 }
-    );
-  }
-
-  if (bundle.alreadySubmitted && !bundle.isTest) {
-    return NextResponse.json(
-      { message: 'Assessment already submitted' },
-      { status: 409 }
     );
   }
 

@@ -11,3 +11,4 @@ videos/**/.cache/
 videos/**/.thumbnails/
 # Local secrets written by `elevenlabs onboard`
 /.env
+db-backups/

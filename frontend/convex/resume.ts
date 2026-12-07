@@ -157,13 +157,7 @@ export const saveSummary = mutation({
     videoProctoring: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const candidate = await ctx.db.get(args.candidateId);
-    if (candidate?.isTest) {
-      // Keep test candidates reusable: never mark their interview as done.
-      return { success: true, candidateId: args.candidateId, skipped: true };
-    }
-
-    // Update the existing candidate record with interview summary
+    // Demo: every run overwrites the latest interview result; nothing is locked.
     await ctx.db.patch(args.candidateId, {
       interviewSummary: JSON.stringify({
         summary: args.summary,

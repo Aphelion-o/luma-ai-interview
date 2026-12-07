@@ -1,4 +1,4 @@
-import { ConvexError, v } from 'convex/values';
+import { v } from 'convex/values';
 
 import { mutation, query } from './_generated/server';
 import { CODING_TIME_LIMIT_SECONDS } from './coding';
@@ -44,8 +44,6 @@ export const getGradingBundle = query({
     hiddenTests: v.array(testCaseValidator),
     startedAt: v.union(v.number(), v.null()),
     timeLimitSeconds: v.number(),
-    isTest: v.boolean(),
-    alreadySubmitted: v.boolean(),
   }),
   handler: async (ctx, args) => {
     assertGraderSecret(args.graderSecret);
@@ -65,11 +63,6 @@ export const getGradingBundle = query({
       throw new Error(`Question not found: ${candidate.codingQuestionId}`);
     }
 
-    const existingSubmission = await ctx.db
-      .query('codingSubmissions')
-      .withIndex('by_candidate', q => q.eq('candidateId', args.candidateId))
-      .first();
-
     const sampleTests = JSON.parse(question.sampleTests) as TestCaseSpec[];
     const hiddenTests = JSON.parse(question.hiddenTests) as TestCaseSpec[];
 
@@ -80,8 +73,6 @@ export const getGradingBundle = query({
       hiddenTests,
       startedAt: candidate.codingStartedAt ?? null,
       timeLimitSeconds: CODING_TIME_LIMIT_SECONDS,
-      isTest: candidate.isTest === true,
-      alreadySubmitted: existingSubmission !== null,
     };
   },
 });
@@ -116,14 +107,8 @@ export const recordSubmission = mutation({
       );
     }
 
-    const existingSubmission = await ctx.db
-      .query('codingSubmissions')
-      .withIndex('by_candidate', q => q.eq('candidateId', args.candidateId))
-      .first();
-
-    if (existingSubmission !== null && candidate.isTest !== true) {
-      throw new ConvexError('ALREADY_SUBMITTED');
-    }
+    // Demo: retakes are allowed; each submission is kept and the latest
+    // one becomes the candidate's coding report.
 
     const submittedAt = Date.now();
     const late =
@@ -148,7 +133,11 @@ export const recordSubmission = mutation({
     });
 
     const parsed = JSON.parse(args.report) as unknown;
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       throw new Error('Invalid report JSON');
     }
     const reportObj = parsed as Record<string, unknown>;

@@ -55,13 +55,13 @@ export default defineSchema({
     name: v.string(),
     email: v.string(),
     phone: v.string(),
-    jobId: v.id('jobs'), // reference to applied job terminal not working bro
+    jobId: v.id('jobs'), // job applied for
     resumeId: v.id('_storage'), // uploaded resume file
     resumeScore: v.optional(v.number()), // AI score vs a specific job
     resumeSummary: v.optional(v.string()),
     codingReport: v.optional(v.string()),
     interviewSummary: v.optional(v.string()),
-    // Test candidates can take the interview repeatedly: results are never saved.
+    // Legacy flag, no longer read: every candidate can retake every round.
     isTest: v.optional(v.boolean()),
     codingQuestionId: v.optional(v.id('questions')),
     codingStartedAt: v.optional(v.number()),

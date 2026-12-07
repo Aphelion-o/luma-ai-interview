@@ -1,10 +1,14 @@
-// Demo data for presentations. Re-runnable: replaces earlier demo rows only.
-// Run: npx convex run seed:run   |   Remove: npx convex run seed:clear
+// Mock data for this proof-of-concept demo.
+// seed:run wipes the whole database (except the coding question bank, which it
+// re-seeds) and loads mock jobs and candidates. Every round can be retaken any
+// number of times: results update the recruiter dashboard, nothing gets locked.
+// Run: npx convex run seed:run   |   Wipe only: npx convex run seed:clear
 import { v } from 'convex/values';
 
 import { internal } from './_generated/api';
 import { Doc, Id } from './_generated/dataModel';
 import {
+  type ActionCtx,
   internalAction,
   internalMutation,
   internalQuery,
@@ -508,32 +512,73 @@ function resumePdf(c: DemoCandidate, jobTitle: string): Blob {
   return new Blob([pdf], { type: 'application/pdf' });
 }
 
+// Every candidate row, built from a DemoCandidate. Mock results exist for each
+// round the candidate's stage has reached.
+function candidateDoc(
+  c: DemoCandidate,
+  index: number,
+  email: string,
+  jobId: Id<'jobs'>,
+  resumeId: Id<'_storage'>
+) {
+  const mcq = mcqResult(c, index);
+  const personality = personalityResult(c, index);
+  return {
+    name: c.name,
+    email,
+    phone: c.phone,
+    jobId,
+    resumeId,
+    rounds: PIPELINES[c.job],
+    resumeScore: c.score,
+    resumeSummary:
+      c.score === undefined
+        ? undefined
+        : JSON.stringify({
+            summary: c.summary,
+            skills: c.skills,
+            experience: c.experience,
+            education: [],
+            reasoning: c.reasoning,
+          }),
+    mcqScore: mcq?.score,
+    mcqReport: mcq ? JSON.stringify(mcq) : undefined,
+    personalityReport: personality ? JSON.stringify(personality) : undefined,
+    codingReport: codingReport(c),
+    interviewSummary: c.interview
+      ? JSON.stringify({
+          summary: c.interview.summary,
+          transcript: c.interview.transcript.join('\n'),
+          duration: c.interview.minutes,
+          totalExchanges: c.interview.transcript.length,
+          completedAt: Date.now(),
+        })
+      : undefined,
+  };
+}
+
+// Wipes everything except the coding question bank.
 export const clear = internalMutation({
   args: {},
   handler: async ctx => {
     const candidates = await ctx.db.query('candidates').collect();
-    let removed = 0;
     for (const c of candidates) {
-      if (!c.email.endsWith(DEMO_EMAIL_DOMAIN)) continue;
       await ctx.storage.delete(c.resumeId).catch(() => {});
-      const attempts = await ctx.db
-        .query('mcqAttempts')
-        .withIndex('by_candidate', q => q.eq('candidateId', c._id))
-        .take(10);
-      for (const a of attempts) await ctx.db.delete(a._id);
       await ctx.db.delete(c._id);
-      removed++;
     }
-    const titles = new Set(JOBS.map(j => j.title));
-    for (const job of await ctx.db.query('jobs').collect()) {
-      if (!titles.has(job.title)) continue;
-      const inUse = await ctx.db
-        .query('candidates')
-        .filter(q => q.eq(q.field('jobId'), job._id))
-        .first();
-      if (!inUse) await ctx.db.delete(job._id);
+    const tables = [
+      'mcqAttempts',
+      'codingSubmissions',
+      'interviewSessions',
+      'results',
+      'jobs',
+    ] as const;
+    for (const table of tables) {
+      for (const row of await ctx.db.query(table).collect()) {
+        await ctx.db.delete(row._id);
+      }
     }
-    return { removedCandidates: removed };
+    return { removedCandidates: candidates.length };
   },
 });
 
@@ -560,73 +605,22 @@ export const insertCandidate = internalMutation({
   args: { index: v.number(), jobId: v.id('jobs'), resumeId: v.id('_storage') },
   handler: async (ctx, { index, jobId, resumeId }) => {
     const c = CANDIDATES[index];
-    const mcq = mcqResult(c, index);
-    const personality = personalityResult(c, index);
-    return await ctx.db.insert('candidates', {
-      personalityReport: personality ? JSON.stringify(personality) : undefined,
-      rounds: PIPELINES[c.job],
-      mcqScore: mcq?.score,
-      mcqReport: mcq ? JSON.stringify(mcq) : undefined,
-      name: c.name,
-      email: `${c.slug}${DEMO_EMAIL_DOMAIN}`,
-      phone: c.phone,
-      jobId,
-      resumeId,
-      resumeScore: c.score,
-      resumeSummary:
-        c.score === undefined
-          ? undefined
-          : JSON.stringify({
-              summary: c.summary,
-              skills: c.skills,
-              experience: c.experience,
-              education: [],
-              reasoning: c.reasoning,
-            }),
-      codingReport: codingReport(c),
-      interviewSummary: c.interview
-        ? JSON.stringify({
-            summary: c.interview.summary,
-            transcript: c.interview.transcript.join('\n'),
-            duration: c.interview.minutes,
-            totalExchanges: c.interview.transcript.length,
-            completedAt: Date.now(),
-          })
-        : undefined,
-    });
-  },
-});
-
-export const run = internalAction({
-  args: {},
-  handler: async (ctx): Promise<{ jobs: number; candidates: number }> => {
-    await ctx.runMutation(internal.seed.clear, {});
-    const jobIds: Id<'jobs'>[] = await ctx.runMutation(
-      internal.seed.upsertJobs,
-      {}
+    return await ctx.db.insert(
+      'candidates',
+      candidateDoc(c, index, `${c.slug}${DEMO_EMAIL_DOMAIN}`, jobId, resumeId)
     );
-    for (let i = 0; i < CANDIDATES.length; i++) {
-      const c = CANDIDATES[i];
-      const resumeId = await ctx.storage.store(resumePdf(c, JOBS[c.job].title));
-      await ctx.runMutation(internal.seed.insertCandidate, {
-        index: i,
-        jobId: jobIds[c.job],
-        resumeId,
-      });
-    }
-    return { jobs: jobIds.length, candidates: CANDIDATES.length };
   },
 });
 
-// A reusable test candidate: the interview never gets marked as done
-// (resume:saveSummary skips isTest candidates). Not removed by seed:clear.
-// Run: npx convex run seed:testCandidate
+// The candidate to drive live in a demo: on the Frontend job (all five rounds),
+// with mock results for every round so the dashboard is full before you start.
+// Taking a round again just replaces that round's result.
 const TEST_CANDIDATE: DemoCandidate = {
   name: 'Test Candidate',
   slug: 'tester',
   phone: '+91 90000 00000',
   job: 0,
-  stage: 'coding',
+  stage: 'interviewed',
   score: 85,
   summary:
     'Frontend engineer with 6 years of React and TypeScript. Built a Next.js candidate portal and an internal component library.',
@@ -638,13 +632,27 @@ const TEST_CANDIDATE: DemoCandidate = {
       duration: '2020 – Present',
     },
   ],
-  reasoning: 'Test profile for repeated interview runs.',
+  reasoning:
+    'Strong React and TypeScript match; Next.js App Router experience.',
   coding: {
     language: 'typescript',
     passed: 4,
     total: 5,
     warnings: 0,
     minutes: 25,
+  },
+  interview: {
+    minutes: 14.0,
+    summary:
+      'Hire. Clear walkthrough of building a candidate portal in Next.js, including how they split server and client components. Good instincts on performance. Less depth on testing strategy; worth a follow-up question.',
+    transcript: [
+      'Interviewer: Hi, thanks for joining. Tell me about a project you are proud of.',
+      'Candidate: I built our candidate portal in Next.js, from the job list to the application flow.',
+      'Interviewer: How did you decide what runs on the server?',
+      'Candidate: Anything that only reads data is a server component; forms and live updates stay on the client.',
+      'Interviewer: How do you test a flow like that?',
+      'Candidate: Mostly Playwright end-to-end tests on the main paths, plus a few unit tests.',
+    ],
   },
 };
 const TEST_EMAIL = 'tester@test.luma.example';
@@ -672,61 +680,85 @@ export const insertTestCandidate = internalMutation({
   handler: async (ctx, { jobId, resumeId, label }) => {
     const c = TEST_CANDIDATE;
     return await ctx.db.insert('candidates', {
+      ...candidateDoc(c, 0, testEmail(label), jobId, resumeId),
       name: label ? `${c.name} (${label})` : c.name,
-      email: testEmail(label),
-      phone: c.phone,
-      jobId,
-      resumeId,
-      resumeScore: c.score,
-      resumeSummary: JSON.stringify({
-        summary: c.summary,
-        skills: c.skills,
-        experience: c.experience,
-        education: [],
-        reasoning: c.reasoning,
-      }),
-      codingReport: codingReport(c),
-      isTest: true,
     });
+  },
+});
+
+function roundLinks(candidateId: Id<'candidates'>) {
+  const base = 'http://localhost:3000';
+  return {
+    rounds: `${base}/next-round?candidateId=${candidateId}&after=resume`,
+    mcq: `${base}/start-test?candidateId=${candidateId}&round=mcq`,
+    personality: `${base}/personality?candidateId=${candidateId}`,
+    coding: `${base}/start-test?candidateId=${candidateId}&round=coding`,
+    interview: `${base}/interview?candidateId=${candidateId}`,
+  };
+}
+
+async function ensureTestCandidate(
+  ctx: ActionCtx,
+  label?: string
+): Promise<Id<'candidates'>> {
+  const existing: Doc<'candidates'> | null = await ctx.runQuery(
+    internal.seed.findTestCandidate,
+    { label }
+  );
+  if (existing) return existing._id;
+  const jobIds: Id<'jobs'>[] = await ctx.runMutation(
+    internal.seed.upsertJobs,
+    {}
+  );
+  const resumeId = await ctx.storage.store(
+    resumePdf(TEST_CANDIDATE, JOBS[TEST_CANDIDATE.job].title)
+  );
+  return await ctx.runMutation(internal.seed.insertTestCandidate, {
+    jobId: jobIds[TEST_CANDIDATE.job],
+    resumeId,
+    label,
+  });
+}
+
+export const run = internalAction({
+  args: {},
+  handler: async ctx => {
+    await ctx.runMutation(internal.seed.clear, {});
+    await ctx.runMutation(internal.coding.seedQuestions, {});
+    const jobIds: Id<'jobs'>[] = await ctx.runMutation(
+      internal.seed.upsertJobs,
+      {}
+    );
+    for (let i = 0; i < CANDIDATES.length; i++) {
+      const c = CANDIDATES[i];
+      const resumeId = await ctx.storage.store(resumePdf(c, JOBS[c.job].title));
+      await ctx.runMutation(internal.seed.insertCandidate, {
+        index: i,
+        jobId: jobIds[c.job],
+        resumeId,
+      });
+    }
+    const testId = await ensureTestCandidate(ctx);
+    return {
+      jobs: jobIds.length,
+      candidates: CANDIDATES.length + 1,
+      testCandidate: roundLinks(testId),
+    };
   },
 });
 
 // Run: npx convex run seed:testCandidate '{"label":"cartesia"}'
 export const testCandidate = internalAction({
   args: { label: v.optional(v.string()) },
-  handler: async (
-    ctx,
-    { label }
-  ): Promise<{ candidateId: Id<'candidates'>; interviewUrl: string }> => {
-    const existing: Doc<'candidates'> | null = await ctx.runQuery(
-      internal.seed.findTestCandidate,
-      { label }
-    );
-    let candidateId = existing?._id;
-    if (!candidateId) {
-      const jobIds: Id<'jobs'>[] = await ctx.runMutation(
-        internal.seed.upsertJobs,
-        {}
-      );
-      const resumeId = await ctx.storage.store(
-        resumePdf(TEST_CANDIDATE, JOBS[TEST_CANDIDATE.job].title)
-      );
-      candidateId = await ctx.runMutation(internal.seed.insertTestCandidate, {
-        jobId: jobIds[TEST_CANDIDATE.job],
-        resumeId,
-        label,
-      });
-    }
-    return {
-      candidateId,
-      interviewUrl: `http://localhost:3000/interview?candidateId=${candidateId}`,
-    };
+  handler: async (ctx, { label }) => {
+    const candidateId = await ensureTestCandidate(ctx, label);
+    return { candidateId, ...roundLinks(candidateId) };
   },
 });
 
-// A fresh, resume-screened candidate on the Frontend job (pipeline includes MCQ),
-// for demoing the rounds without the resume scoring service.
-// Run: npx convex run seed:roundsCandidate
+// A fresh, resume-screened candidate on the Frontend job with no round results
+// yet, for showing a candidate appear on the dashboard round by round.
+// Optional name: npx convex run seed:roundsCandidate '{"name":"Arjun Mehta"}'
 export const insertRoundsCandidate = internalMutation({
   args: {
     jobId: v.id('jobs'),
@@ -749,21 +781,16 @@ export const insertRoundsCandidate = internalMutation({
         skills: c.skills,
         experience: c.experience,
         education: [],
-        reasoning:
-          'Strong React and TypeScript match; Next.js App Router experience.',
+        reasoning: c.reasoning,
       }),
       rounds: job?.rounds,
     });
   },
 });
 
-// Optional name: npx convex run seed:roundsCandidate '{"name":"Arjun Mehta"}'
 export const roundsCandidate = internalAction({
   args: { name: v.optional(v.string()) },
-  handler: async (
-    ctx,
-    { name }
-  ): Promise<{ candidateId: Id<'candidates'>; url: string }> => {
+  handler: async (ctx, { name }) => {
     const jobIds: Id<'jobs'>[] = await ctx.runMutation(
       internal.seed.upsertJobs,
       {}
@@ -775,9 +802,6 @@ export const roundsCandidate = internalAction({
       internal.seed.insertRoundsCandidate,
       { jobId: jobIds[0], resumeId, name }
     );
-    return {
-      candidateId,
-      url: `http://localhost:3000/next-round?candidateId=${candidateId}&after=resume`,
-    };
+    return { candidateId, ...roundLinks(candidateId) };
   },
 });
