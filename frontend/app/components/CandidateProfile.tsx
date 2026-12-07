@@ -19,6 +19,10 @@ import {
   type TraitKey,
   isMcqSection,
 } from '@/convex/assessmentData';
+import {
+  type CodingTimeComparison,
+  formatCodingDuration,
+} from '@/lib/codingTime';
 
 import {
   AlertTriangle,
@@ -78,7 +82,16 @@ export interface McqReportData {
   durationSeconds?: number | null;
   bySkill?: Record<string, { correct: number; total: number }>;
   bySection?: Record<string, { correct: number; total: number }>;
-  proctoring?: { violations?: number; flags?: number } | null;
+  proctoring?: {
+    violations?: number;
+    flags?: number;
+    events?: {
+      type: string;
+      timestamp: number;
+      details?: string;
+      severity?: 'flag' | 'violation';
+    }[];
+  } | null;
 }
 
 export interface DashboardCandidate {
@@ -96,6 +109,7 @@ export interface DashboardCandidate {
   codingSummaryText: string | null;
   codingGrading: CodingReportGrading | null;
   codingTestCases: CodingReportTestCase[];
+  codingTimeComparison: CodingTimeComparison | null;
   proctoringLogs: {
     violations: number;
     durationSeconds: number;
@@ -327,6 +341,36 @@ export default function CandidateProfile({ candidate }: CandidateProfileProps) {
               <Progress value={candidate.codingPassRate} className="h-2" />
             )}
 
+            {candidate.codingTimeComparison && (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground">
+                  Finished in{' '}
+                  {formatCodingDuration(
+                    candidate.codingTimeComparison.durationSeconds
+                  )}{' '}
+                  · typical{' '}
+                  {formatCodingDuration(
+                    candidate.codingTimeComparison.medianDurationSeconds
+                  )}{' '}
+                  across {candidate.codingTimeComparison.groupSize} candidates
+                  on the {candidate.codingTimeComparison.basis}
+                </p>
+                {candidate.codingTimeComparison.label ===
+                  'much faster than usual' && (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-200 bg-amber-50 text-amber-800"
+                  >
+                    Much faster than usual
+                  </Badge>
+                )}
+                {candidate.codingTimeComparison.label ===
+                  'slower than usual' && (
+                  <Badge variant="outline">Slower than usual</Badge>
+                )}
+              </div>
+            )}
+
             {candidate.codingTestCases.length > 0 && (
               <div className="space-y-2">
                 <h4 className="text-sm font-medium">Test Cases</h4>
@@ -547,7 +591,11 @@ function McqCard({
                 <Badge variant="outline">
                   <Shield className="mr-1 h-3 w-3" />
                   {mcq.proctoring.violations ?? 0} violations ·{' '}
-                  {mcq.proctoring.flags ?? 0} flags
+                  {(mcq.proctoring.flags ?? 0) +
+                    (mcq.proctoring.events?.filter(
+                      event => event.type === 'PHONE_DETECTED'
+                    ).length ?? 0)}{' '}
+                  flags
                 </Badge>
               )}
             </div>
