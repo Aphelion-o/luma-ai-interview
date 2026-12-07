@@ -23,7 +23,11 @@ import {
   ADDABLE_ROUNDS,
   DEFAULT_MCQ_SETTINGS,
   ROUND_META,
+  ROUND_WEIGHTS,
   type Round,
+  type RoundWeight,
+  isWeighted,
+  weightShares,
 } from '@/lib/rounds';
 
 import { useState } from 'react';
@@ -119,6 +123,46 @@ function McqSettingsFields({
   );
 }
 
+function WeightPicker({
+  weight,
+  share,
+  onChange,
+}: {
+  weight: RoundWeight;
+  share: number;
+  onChange: (next: RoundWeight) => void;
+}) {
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      <Label className="text-muted-foreground text-xs">Weightage</Label>
+      <div className="inline-flex rounded-md border p-0.5" role="radiogroup">
+        {ROUND_WEIGHTS.map(w => {
+          const on = w.value === weight;
+          return (
+            <button
+              key={w.value}
+              type="button"
+              role="radio"
+              aria-checked={on}
+              onClick={() => onChange(w.value)}
+              className={`rounded px-3 py-1 text-xs transition-colors ${
+                on
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              {w.label}
+            </button>
+          );
+        })}
+      </div>
+      <span className="text-muted-foreground text-xs tabular-nums">
+        {share}% of overall score
+      </span>
+    </div>
+  );
+}
+
 export default function JobRoundsPage() {
   const params = useParams<{ jobId: string }>();
   const jobId = params.jobId as Id<'jobs'>;
@@ -158,6 +202,8 @@ export default function JobRoundsPage() {
     [next[index], next[target]] = [next[target], next[index]];
     update(next);
   };
+
+  const shares = weightShares(rounds);
 
   const missing = ADDABLE_ROUNDS.filter(t => !rounds.some(r => r.type === t));
 
@@ -227,7 +273,8 @@ export default function JobRoundsPage() {
           <div>
             <CardTitle>Pipeline</CardTitle>
             <CardDescription>
-              Each round is scored 0–100. The resume screen always runs first.
+              Each round is scored 0–100 and weighted into the overall score.
+              The resume screen always runs first.
             </CardDescription>
           </div>
           <Button
@@ -270,6 +317,23 @@ export default function JobRoundsPage() {
                       <p className="mt-2 flex items-start gap-1.5 rounded-md bg-violet-50 p-2 text-xs text-violet-800 dark:bg-violet-950/40 dark:text-violet-200">
                         <Sparkles className="mt-0.5 h-3 w-3 shrink-0" />
                         {round.reason}
+                      </p>
+                    )}
+                    {isWeighted(round) ? (
+                      <WeightPicker
+                        weight={round.weight ?? 'medium'}
+                        share={shares.get(round.type) ?? 0}
+                        onChange={weight =>
+                          update(
+                            rounds.map((r, i) =>
+                              i === index ? { ...r, weight } : r
+                            )
+                          )
+                        }
+                      />
+                    ) : (
+                      <p className="text-muted-foreground mt-3 text-xs">
+                        Not part of the overall score.
                       </p>
                     )}
                     {round.type === 'mcq' && (

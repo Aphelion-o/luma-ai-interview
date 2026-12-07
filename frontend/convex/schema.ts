@@ -26,9 +26,17 @@ export const mcqSettingsValidator = v.object({
   sections: v.optional(v.array(mcqSectionValidator)),
 });
 
+// How much a round counts toward the overall score. Missing = medium.
+export const roundWeightValidator = v.union(
+  v.literal('low'),
+  v.literal('medium'),
+  v.literal('high')
+);
+
 export const roundValidator = v.object({
   type: roundTypeValidator,
   mcq: v.optional(mcqSettingsValidator),
+  weight: v.optional(roundWeightValidator),
   reason: v.optional(v.string()), // why this round (from "Suggest from JD")
 });
 

@@ -35,11 +35,15 @@ export function normalizeRounds(rounds: Round[]): Round[] {
   for (const round of rounds) {
     if (seen.has(round.type)) continue;
     seen.add(round.type);
+    // Personality is context only, so it carries no weight.
+    const weight =
+      round.type === 'personality' ? undefined : (round.weight ?? 'medium');
     if (round.type === 'mcq') {
       const s = round.mcq ?? DEFAULT_MCQ_SETTINGS;
       const sections = [...new Set(s.sections ?? [])].filter(isMcqSection);
       out.push({
         ...round,
+        weight,
         mcq: {
           questionCount: clamp(s.questionCount, 3, 30),
           timeLimitMinutes: clamp(s.timeLimitMinutes, 2, 60),
@@ -48,7 +52,7 @@ export function normalizeRounds(rounds: Round[]): Round[] {
         },
       });
     } else {
-      out.push({ type: round.type, reason: round.reason });
+      out.push({ type: round.type, reason: round.reason, weight });
     }
   }
   return out;

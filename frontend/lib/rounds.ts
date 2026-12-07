@@ -31,6 +31,33 @@ export const ROUND_META: Record<
   },
 };
 
+export type RoundWeight = NonNullable<Round['weight']>;
+
+export const ROUND_WEIGHTS: {
+  value: RoundWeight;
+  label: string;
+  points: number;
+}[] = [
+  { value: 'low', label: 'Low', points: 1 },
+  { value: 'medium', label: 'Medium', points: 2 },
+  { value: 'high', label: 'High', points: 3 },
+];
+
+// Personality never counts toward the overall score.
+export const isWeighted = (round: Round) => round.type !== 'personality';
+
+const weightPoints = (round: Round) =>
+  ROUND_WEIGHTS.find(w => w.value === (round.weight ?? 'medium'))!.points;
+
+// Each weighted round's share of the overall score, in whole percent.
+export function weightShares(rounds: Round[]): Map<Round['type'], number> {
+  const weighted = rounds.filter(isWeighted);
+  const total = weighted.reduce((sum, r) => sum + weightPoints(r), 0);
+  return new Map(
+    weighted.map(r => [r.type, Math.round((weightPoints(r) / total) * 100)])
+  );
+}
+
 export const ADDABLE_ROUNDS: RoundType[] = [
   'mcq',
   'coding',
