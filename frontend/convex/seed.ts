@@ -728,13 +728,18 @@ export const testCandidate = internalAction({
 // for demoing the rounds without the resume scoring service.
 // Run: npx convex run seed:roundsCandidate
 export const insertRoundsCandidate = internalMutation({
-  args: { jobId: v.id('jobs'), resumeId: v.id('_storage') },
-  handler: async (ctx, { jobId, resumeId }) => {
+  args: {
+    jobId: v.id('jobs'),
+    resumeId: v.id('_storage'),
+    name: v.optional(v.string()),
+  },
+  handler: async (ctx, { jobId, resumeId, name = 'Rhea Kapoor' }) => {
     const c = TEST_CANDIDATE;
     const job = await ctx.db.get(jobId);
+    const first = name.split(' ')[0].toLowerCase();
     return await ctx.db.insert('candidates', {
-      name: 'Rhea Kapoor',
-      email: `rhea.${Date.now()}${DEMO_EMAIL_DOMAIN}`,
+      name,
+      email: `${first}.${Date.now()}${DEMO_EMAIL_DOMAIN}`,
       phone: '+91 98111 22334',
       jobId,
       resumeId,
@@ -752,10 +757,12 @@ export const insertRoundsCandidate = internalMutation({
   },
 });
 
+// Optional name: npx convex run seed:roundsCandidate '{"name":"Arjun Mehta"}'
 export const roundsCandidate = internalAction({
-  args: {},
+  args: { name: v.optional(v.string()) },
   handler: async (
-    ctx
+    ctx,
+    { name }
   ): Promise<{ candidateId: Id<'candidates'>; url: string }> => {
     const jobIds: Id<'jobs'>[] = await ctx.runMutation(
       internal.seed.upsertJobs,
@@ -766,7 +773,7 @@ export const roundsCandidate = internalAction({
     );
     const candidateId: Id<'candidates'> = await ctx.runMutation(
       internal.seed.insertRoundsCandidate,
-      { jobId: jobIds[0], resumeId }
+      { jobId: jobIds[0], resumeId, name }
     );
     return {
       candidateId,
