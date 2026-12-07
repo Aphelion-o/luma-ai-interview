@@ -649,23 +649,31 @@ const TEST_CANDIDATE: DemoCandidate = {
 };
 const TEST_EMAIL = 'tester@test.luma.example';
 
+// Optional label gives a separate test candidate, e.g. one per interviewer voice.
+const testEmail = (label?: string) =>
+  label ? TEST_EMAIL.replace('tester@', `tester-${label}@`) : TEST_EMAIL;
+
 export const findTestCandidate = internalQuery({
-  args: {},
-  handler: async ctx => {
+  args: { label: v.optional(v.string()) },
+  handler: async (ctx, { label }) => {
     return await ctx.db
       .query('candidates')
-      .withIndex('by_email', q => q.eq('email', TEST_EMAIL))
+      .withIndex('by_email', q => q.eq('email', testEmail(label)))
       .first();
   },
 });
 
 export const insertTestCandidate = internalMutation({
-  args: { jobId: v.id('jobs'), resumeId: v.id('_storage') },
-  handler: async (ctx, { jobId, resumeId }) => {
+  args: {
+    jobId: v.id('jobs'),
+    resumeId: v.id('_storage'),
+    label: v.optional(v.string()),
+  },
+  handler: async (ctx, { jobId, resumeId, label }) => {
     const c = TEST_CANDIDATE;
     return await ctx.db.insert('candidates', {
-      name: c.name,
-      email: TEST_EMAIL,
+      name: label ? `${c.name} (${label})` : c.name,
+      email: testEmail(label),
       phone: c.phone,
       jobId,
       resumeId,
@@ -683,14 +691,16 @@ export const insertTestCandidate = internalMutation({
   },
 });
 
+// Run: npx convex run seed:testCandidate '{"label":"cartesia"}'
 export const testCandidate = internalAction({
-  args: {},
+  args: { label: v.optional(v.string()) },
   handler: async (
-    ctx
+    ctx,
+    { label }
   ): Promise<{ candidateId: Id<'candidates'>; interviewUrl: string }> => {
     const existing: Doc<'candidates'> | null = await ctx.runQuery(
       internal.seed.findTestCandidate,
-      {}
+      { label }
     );
     let candidateId = existing?._id;
     if (!candidateId) {
@@ -704,6 +714,7 @@ export const testCandidate = internalAction({
       candidateId = await ctx.runMutation(internal.seed.insertTestCandidate, {
         jobId: jobIds[TEST_CANDIDATE.job],
         resumeId,
+        label,
       });
     }
     return {

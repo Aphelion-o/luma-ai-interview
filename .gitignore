@@ -9,3 +9,5 @@ node_modules/
 *.log
 videos/**/.cache/
 videos/**/.thumbnails/
+# Local secrets written by `elevenlabs onboard`
+/.env
